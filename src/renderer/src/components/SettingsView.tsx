@@ -9,6 +9,7 @@ import { themeIconUrl } from '../fileIcons'
 import { contrastRatio, resolveColors, TERM_DEFAULTS, UI_DEFAULTS, UI_SCALE_DEFAULT, type ColorDefaults } from '../fonts'
 import { remember, remembered } from '../prefs'
 import { UpdatesCard, useUpdateStatus } from '../updates'
+import { GithubAccountsCard } from './GithubAccounts'
 import { SetupCheck, setupReady } from './SetupCheck'
 
 const MODELS = [
@@ -311,9 +312,9 @@ export function SettingsView({ ctx }: { ctx: AppCtx }): ReactNode {
             )}
             {setupTab === 'github' && (
               <>
+                <GithubAccountsCard onChange={() => api.ghStatus().then(setGh)} />
                 <section className="card">
-                  <h3>GitHub</h3>
-                  <p className={gh ? (gh.ok ? 'ok-text' : 'bad-text') : 'muted'}>{gh ? gh.message : 'Checking…'}</p>
+                  <h3>Projects folder</h3>
                   <Field label="Default projects folder" hint="Repositories you clone from GitHub go here.">
                     <div className="row gap-s">
                       <input className="input" readOnly value={s.projectsRoot ?? ''} placeholder="Not set — you'll be asked each time" />

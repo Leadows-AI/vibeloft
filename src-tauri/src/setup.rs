@@ -26,6 +26,7 @@ pub fn handle(ch: &str, a: &Args) -> Option<Res> {
             Ok(Value::Object(STEPS.iter().map(|s| (s.to_string(), setup_command(s, &st))).collect()))
         }
         "setup:run" => step().map(run_setup_step),
+        "setup:addGithubAccount" => Ok(add_github_account()),
         "setup:cancel" => {
             cancel_step();
             Ok(Value::Null)
@@ -233,6 +234,22 @@ fn run_setup_step(step: &str) -> Value {
     let code = run_streaming(step, &command);
     emit(step, &if code == 0 { "\nDone.\n".to_string() } else { format!("\nFinished with code {code}.\n") });
     json!({ "ok": code == 0, "status": setup_status() })
+}
+
+/// Sign in to one more GitHub account (output streams as the "ghLogin" step).
+/// gh makes the new account the active one; the one that was active stays the
+/// default, so adding an account never moves existing projects to it.
+fn add_github_account() -> Value {
+    let before = crate::ghaccount::accounts();
+    let active = before.iter().find(|a| a["active"] == true).and_then(|a| a["login"].as_str()).map(str::to_string);
+    let command = setup_command("ghLogin", &Value::Null)["command"].as_str().unwrap_or_default().to_string();
+    emit("ghLogin", &format!("> {command}\n"));
+    let code = run_streaming("ghLogin", &command);
+    if let Some(prev) = active.filter(|_| code == 0) {
+        let _ = util::run("gh", &["auth", "switch", "--hostname", "github.com", "--user", &prev], None, None);
+    }
+    emit("ghLogin", &if code == 0 { "\nDone.\n".to_string() } else { format!("\nFinished with code {code}.\n") });
+    json!({ "ok": code == 0, "accounts": crate::ghaccount::accounts() })
 }
 
 /// The command's exit code; -1 if it couldn't start or was cancelled.

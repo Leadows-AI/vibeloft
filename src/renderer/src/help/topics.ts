@@ -194,6 +194,14 @@ Optionally pick a customer. If something required is missing, the reason shows n
     body: `The **Features & bugs** tab is a board of the project's work (Backlog, To do, In progress, Done). Click **+ Bug** or **+ Feature** to add a bug or feature, drag cards between columns, and use **Claude** on a card to plan or fix it. **⋯ → Sync with GitHub** in the project header syncs items with the repo's GitHub Issues both ways.`
   },
   {
+    id: 'github-accounts',
+    title: 'Use several GitHub accounts',
+    screens: ['settings', 'project:overview', 'project:board'],
+    keywords: 'github account accounts several multiple second work personal client switch default sign in login token',
+    body: `Vibeloft can use more than one GitHub account. Open **Settings → Setup → GitHub** and click **Add account**. In your browser, sign out of GitHub first (or use a private window) so you can sign in as the other account. The account marked **Default** is used by every project unless you pick another; **Make default** changes it.
+To give a project its own account, open the project's **⋯ → Edit project** and choose a **GitHub account**. That project's issue sync, Team card, push, pull and terminals (including \`gh\` and \`git\` run by Claude Code there) then act as that account. When you clone from GitHub or start fresh with a new repo, pick the account in the same dialog. Accounts are kept by the GitHub CLI (version 2.40 or newer); Vibeloft never saves a token. For a project with its own account, GitHub SSH remotes are used over HTTPS, since an SSH key belongs to one account.`
+  },
+  {
     id: 'deliveries',
     title: 'Deliveries and milestones',
     screens: ['timeline', 'project:timeline'],
@@ -245,7 +253,7 @@ Cost is at Anthropic's API prices and matches Claude Code's own \`/cost\`. On a 
     title: 'Settings: theme, fonts, Claude account and model, GitHub',
     screens: ['settings'],
     keywords: 'settings appearance setup check theme dark light font fonts google model account login github format',
-    body: `**Settings** has the light/dark theme, the **interface and code fonts** (type any family from fonts.google.com; it's downloaded once and works offline), format-on-save and **updates** (Appearance, Editor and Updates tabs). The **Setup** tab has three parts: **Setup check** (what's installed on this computer), **Claude Code** (your Claude account: see who's signed in, switch or sign out; and the **Claude model** used everywhere in Vibeloft) and **GitHub** (your GitHub sign-in and the default projects folder). The tiles at the top open the right part.`
+    body: `**Settings** has the light/dark theme, the **interface and code fonts** (type any family from fonts.google.com; it's downloaded once and works offline), format-on-save and **updates** (Appearance, Editor and Updates tabs). The **Setup** tab has three parts: **Setup check** (what's installed on this computer), **Claude Code** (your Claude account: see who's signed in, switch or sign out; and the **Claude model** used everywhere in Vibeloft) and **GitHub** (your GitHub accounts and the default projects folder). The tiles at the top open the right part.`
   },
   {
     id: 'updates',

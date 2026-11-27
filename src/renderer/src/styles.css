@@ -2629,6 +2629,24 @@ kbd {
   align-items: center;
   flex-wrap: wrap;
 }
+.gh-accounts {
+  list-style: none;
+  margin: 8px 0 12px;
+  padding: 0;
+}
+.gh-accounts .account-info {
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.gh-accounts .account-info:first-child {
+  border-top: 0;
+}
+.gh-accounts .account-avatar {
+  width: 32px;
+  height: 32px;
+  font-size: calc(14px * var(--ui-scale, 1));
+}
 
 /* ---------- git: what to do next ---------- */
 .git-next {

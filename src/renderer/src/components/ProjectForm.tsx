@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GhRepo, Project } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import { Icon, type IconName } from '../icons'
 import { api, Field, Modal, nowIso, uid } from '../ui'
+import { AccountField, useGhAccounts } from './GithubAccounts'
 
 type Source = 'folder' | 'github' | 'template'
 
@@ -65,6 +66,7 @@ export function ProjectForm(props: {
   const [template, setTemplate] = useState<'web' | 'mobile'>('web')
   const [createRepo, setCreateRepo] = useState(true)
   const [gh, setGh] = useState<{ ok: boolean; message: string } | null>(null)
+  const [accounts] = useGhAccounts()
 
   const set = <K extends keyof Project>(k: K, v: Project[K]): void => setP((x) => ({ ...x, [k]: v }))
 
@@ -77,11 +79,18 @@ export function ProjectForm(props: {
   function loadRepos(): void {
     setRepos(null)
     setReposError(null)
-    api.ghListRepos().then(setRepos, (e) => setReposError(cleanError(e)))
+    const account = p.githubAccount
+    api.ghListRepos(undefined, account).then(
+      (r) => account === accountRef.current && setRepos(r),
+      (e) => account === accountRef.current && setReposError(cleanError(e))
+    )
   }
+  // The account the list was asked for; an answer for another one (switched meanwhile) is dropped.
+  const accountRef = useRef(p.githubAccount)
+  accountRef.current = p.githubAccount
   useEffect(() => {
-    if (source === 'github' && gh?.ok && repos === null && !reposError) loadRepos()
-  }, [source, gh])
+    if (source === 'github' && gh?.ok) loadRepos()
+  }, [source, gh, p.githubAccount])
 
   async function pickFolder(): Promise<void> {
     const path = await api.pickFolder()
@@ -132,7 +141,7 @@ export function ProjectForm(props: {
       }
       if (!editing && source === 'github' && picked) {
         setBusy(`Cloning ${picked}…`)
-        const path = await api.ghClone(picked, parentDir!)
+        const path = await api.ghClone(picked, parentDir!, p.githubAccount)
         const info = await api.inspectFolder(path)
         project = { ...project, localPath: path, repo: picked, kind: info.kind, techStack: info.techStack }
       }
@@ -155,7 +164,8 @@ export function ProjectForm(props: {
       parentDir: parentDir!,
       customerName,
       description: p.description.trim(),
-      createGithubRepo: createRepo && !!gh?.ok
+      createGithubRepo: createRepo && !!gh?.ok,
+      githubAccount: p.githubAccount
     })
     setDb(
       await api.saveProject({
@@ -235,11 +245,16 @@ export function ProjectForm(props: {
       <Field label="GitHub repository" hint="owner/name or a GitHub link. Bugs and features sync with its Issues.">
         <input className="input" value={p.repo ?? ''} placeholder="acme/shop-app" onChange={(e) => set('repo', e.target.value || null)} />
       </Field>
+      {accountField('Sync, team, push, pull and this project’s terminals use this account. Add accounts in Settings › Setup › GitHub.')}
       <Field label="Tech stack" hint="Comma separated">
         <input className="input" value={stackText} onChange={(e) => setStackText(e.target.value)} />
       </Field>
     </>
   )
+
+  function accountField(hint: string): ReactNode {
+    return <AccountField accounts={accounts} value={p.githubAccount} onChange={(v) => set('githubAccount', v)} hint={hint} />
+  }
 
   const ghSignIn = gh && !gh.ok && <div className="notice warn">{gh.message} Then reopen this dialog.</div>
 
@@ -283,6 +298,7 @@ export function ProjectForm(props: {
     const pastedIsNew = pasted && !shown.some((r) => r.nameWithOwner.toLowerCase() === pasted.toLowerCase())
     return (
       <>
+        {accounts.length > 1 && <div className="form-grid">{accountField('Lists this account’s repositories, and the project keeps using it.')}</div>}
         <div className="repo-picker">
           <input
             className="input"
@@ -367,6 +383,7 @@ export function ProjectForm(props: {
           Also create a private GitHub repository and push the first commit
           {gh && !gh.ok && <span className="muted small"> ({gh.message})</span>}
         </label>
+        {createRepo && gh?.ok && accountField('The repository is created under this account, and the project keeps using it.')}
         <p className="muted small span-all">
           Includes a CLAUDE.md with this project's context, a .gitignore that keeps .env secrets out of git, and a first commit. Dependencies install in a
           terminal tab afterwards.

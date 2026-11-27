@@ -69,8 +69,13 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
 /// Run a program to completion and return its stdout, like git.ts `run`: on failure
 /// the error is its stderr (or the spawn error), trimmed.
 pub fn run<S: AsRef<OsStr>>(program: &str, args: &[S], cwd: Option<&Path>, input: Option<&str>) -> Result<String, String> {
+    run_env(program, args, cwd, input, &[])
+}
+
+/// `run` with extra environment variables (e.g. a project's GitHub account, ghaccount.rs).
+pub fn run_env<S: AsRef<OsStr>>(program: &str, args: &[S], cwd: Option<&Path>, input: Option<&str>, env: &[(String, String)]) -> Result<String, String> {
     let mut c = command(program);
-    c.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(args).envs(env.iter().map(|(k, v)| (k, v))).stdout(Stdio::piped()).stderr(Stdio::piped());
     c.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });
     if let Some(d) = cwd {
         c.current_dir(d);

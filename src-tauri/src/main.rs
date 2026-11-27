@@ -12,6 +12,7 @@ mod claude_usage;
 mod data;
 mod files;
 mod fonts;
+mod ghaccount;
 mod git;
 mod github;
 mod gitops;
@@ -46,6 +47,7 @@ const HANDLERS: &[Handler] = &[
     gitops::handle,
     checkpoints::handle,
     github::handle,
+    ghaccount::handle,
     hooks::handle,
     claude::handle,
     claude_sessions::handle,
