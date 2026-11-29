@@ -376,7 +376,7 @@ fn label_error(user: &str, access: &str, repo: &str, e: String) -> String {
     if !missing {
         return e;
     }
-    format!("GitHub account \"{user}\" only has {level} access to {repo}, so it can't create the labels Vibeloft uses for board column and priority. Ask a repository admin for Write access, or switch accounts with \"gh auth switch\".")
+    format!("GitHub account \"{user}\" only has {level} access to {repo}, so it can't create the labels Vibeloft uses for board column and priority. Ask a repository admin for Write access, or use another account (Edit project › GitHub account, or the default under Settings › Setup › GitHub).")
 }
 
 /// `who` caches (login, access) so one sync looks them up at most once.

@@ -232,7 +232,7 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
                     </dd>
                     <dt>GitHub account</dt>
                     <dd>
-                      <GitHubAccount />
+                      <GitHubAccount account={project.githubAccount} />
                     </dd>
                   </>
                 )}
@@ -480,13 +480,13 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
   )
 }
 
-/** The account `gh` is signed in with. Asked each time it's shown, since it can be switched outside the app. */
-function GitHubAccount(): ReactNode {
+/** The project's own account, else gh's active one (asked each time: it can be switched outside the app). */
+function GitHubAccount(props: { account?: string | null }): ReactNode {
   const [text, setText] = useState('Checking…')
   useEffect(() => {
-    api.ghStatus().then((gh) => setText(gh.user ?? gh.message), () => setText('Unknown'))
-  }, [])
-  return text
+    if (!props.account) api.ghStatus().then((gh) => setText(gh.user ?? gh.message), () => setText('Unknown'))
+  }, [props.account])
+  return props.account || text
 }
 
 function Overview(props: {
