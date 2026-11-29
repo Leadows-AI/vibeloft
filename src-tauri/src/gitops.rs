@@ -33,9 +33,9 @@ pub fn handle(ch: &str, a: &Args) -> Option<Res> {
         "git:push" => push(&id).map(Value::String),
         // Fast-forward only: never creates surprise merge commits.
         "git:pull" => root(&id)
-            .and_then(|cwd| git_with(&cwd, &["pull", "--ff-only"], None, 300, &[]))
+            .and_then(|cwd| remote_git(&id, &cwd, &["pull", "--ff-only"], 300))
             .map(|o| Value::String(or(o.trim(), "Up to date."))),
-        "git:fetch" => none(root(&id).and_then(|cwd| git_with(&cwd, &["fetch", "--quiet"], None, 120, &[]).map(|_| ()))),
+        "git:fetch" => none(root(&id).and_then(|cwd| remote_git(&id, &cwd, &["fetch", "--quiet"], 120).map(|_| ()))),
         "git:branches" => branches(&id),
         "git:switch" => none(switch_branch(&id, &a.s(1), a.b(2))),
         "git:log" => log(&id, 40, None),
@@ -132,6 +132,13 @@ fn in_repo(project_id: &str, paths: &[String]) -> Result<Vec<String>, String> {
             None => Err(format!("{p} is not in the {} repository.", current_repo(project_id)?)),
         })
         .collect()
+}
+
+/// git that talks to the remote, as the project's GitHub account (ghaccount.rs).
+fn remote_git(project_id: &str, cwd: &Path, args: &[&str], timeout: u64) -> Result<String, String> {
+    let env = crate::ghaccount::project_env(project_id)?;
+    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    git_with(cwd, args, None, timeout, &env)
 }
 
 pub fn git<S: AsRef<OsStr>>(cwd: &Path, args: &[S]) -> Result<String, String> {
@@ -338,7 +345,7 @@ fn merge_into_default(project_id: &str) -> Result<String, String> {
         // Bring main up to date first, when it tracks a remote branch.
         let up = git(&cwd, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]).unwrap_or_default();
         if !up.trim().is_empty() {
-            git_with(&cwd, &["pull", "--ff-only"], None, 300, &[])?;
+            remote_git(project_id, &cwd, &["pull", "--ff-only"], 300)?;
         }
         git_with(&cwd, &["merge", "--no-edit", &current], None, 300, &[])
     })();
@@ -420,7 +427,7 @@ fn push(project_id: &str) -> Result<String, String> {
     let cwd = root(project_id)?;
     let st = status(project_id)?;
     let args: &[&str] = if st["upstream"].is_string() { &["push"] } else { &["push", "-u", "origin", "HEAD"] };
-    git_with(&cwd, args, None, 300, &[]).map(|o| or(o.trim(), "Pushed."))
+    remote_git(project_id, &cwd, args, 300).map(|o| or(o.trim(), "Pushed."))
 }
 
 fn local_branches(cwd: &Path) -> Vec<String> {

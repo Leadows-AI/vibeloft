@@ -139,11 +139,13 @@ function WorkItemForm(props: { ctx: AppCtx; item: WorkItem; onClose: () => void;
   const [assigneeText, setAssigneeText] = useState((props.item.assignees ?? []).join(', '))
   const [meError, setMeError] = useState('')
   const parseAssignees = (t: string): string[] => [...new Set(t.split(/[\s,]+/).map((a) => a.replace(/^@/, '')).filter(Boolean))]
-  const repo = db.projects.find((p) => p.id === w.projectId)?.repo
+  const project = db.projects.find((p) => p.id === w.projectId)
+  const repo = project?.repo
+  const account = project?.githubAccount
   const [teammates, setTeammates] = useState<string[]>([])
   useEffect(() => {
-    if (repo) loadTeam(repo).then((t) => setTeammates(t.members.map((m) => m.login)), () => {})
-  }, [repo])
+    if (repo) loadTeam(repo, account).then((t) => setTeammates(t.members.map((m) => m.login)), () => {})
+  }, [repo, account])
   const toggleAssignee = (login: string): void =>
     setAssigneeText((t) => {
       const list = parseAssignees(t)
@@ -151,6 +153,11 @@ function WorkItemForm(props: { ctx: AppCtx; item: WorkItem; onClose: () => void;
     })
 
   async function assignMe(): Promise<void> {
+    // "Me" is the account this project uses.
+    if (account) {
+      setMeError('')
+      return setAssigneeText((t) => parseAssignees(`${t} ${account}`).join(', '))
+    }
     const gh = await api.ghStatus().catch(() => null)
     if (!gh?.ok || !gh.user) return setMeError(gh?.message ?? 'GitHub CLI is not available.')
     setMeError('')
