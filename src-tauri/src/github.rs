@@ -1,27 +1,49 @@
-// All GitHub access goes through the `gh` CLI, so it uses the login the user
-// already has (`gh auth login`) and the app never stores a token.
+// All GitHub access goes through the `gh` CLI, so it uses the logins the user
+// already has (`gh auth login`) and the app never stores a token. Calls run as
+// gh's active account, or as the account a project names (ghaccount.rs).
 use crate::{
-    store,
-    util::{now, run, uid, upsert, Args, Res},
+    ghaccount, store,
+    util::{now, run_env, uid, upsert, Args, Res},
 };
 use serde_json::{json, Value};
-use std::{collections::HashMap, path::Path};
+use std::{cell::RefCell, collections::HashMap, path::Path};
 
 pub fn handle(ch: &str, a: &Args) -> Option<Res> {
+    // The GitHub account to act as, passed last by the UI ("" or missing: gh's active account).
+    let account = |i: usize| a.opt_s(i);
     Some(match ch {
         "gh:status" => Ok(gh_status()),
-        "gh:repos" => list_repos(a.opt_s(0).filter(|o| !o.is_empty())),
-        "gh:clone" => clone_repo(&a.s(0), &a.s(1)),
-        "gh:team" => team(&a.s(0)),
-        "gh:invite" => invite(&a.s(0), &a.s(1)),
+        "gh:repos" => as_account(account(1).as_deref(), || list_repos(a.opt_s(0).filter(|o| !o.is_empty()))),
+        "gh:clone" => as_account(account(2).as_deref(), || clone_repo(&a.s(0), &a.s(1))),
+        "gh:team" => as_account(account(1).as_deref(), || team(&a.s(0))),
+        "gh:invite" => as_account(account(2).as_deref(), || invite(&a.s(0), &a.s(1))),
         "gh:sync" => {
             // Auto-sync and the Sync button can overlap; two runs would open duplicate issues.
             static SYNC: std::sync::Mutex<()> = std::sync::Mutex::new(());
             let Ok(_guard) = SYNC.try_lock() else { return Some(Err("A sync is already running.".into())) };
-            sync_issues(&a.s(0)).map(|result| json!({ "db": store::load(), "result": result }))
+            let id = a.s(0);
+            as_account(ghaccount::project_account(&id).as_deref(), || sync_issues(&id)).map(|result| json!({ "db": store::load(), "result": result }))
         }
         _ => return None,
     })
+}
+
+thread_local! {
+    /// Environment for this thread's `gh` calls (the account being acted as).
+    static GH_ENV: RefCell<Vec<(String, String)>> = const { RefCell::new(vec![]) };
+}
+
+/// Run `f` with every `gh` call on this thread acting as `login`.
+fn as_account(login: Option<&str>, f: impl FnOnce() -> Res) -> Res {
+    let env = ghaccount::env_for(login)?;
+    with_env(env, f)
+}
+
+fn with_env<T>(env: Vec<(String, String)>, f: impl FnOnce() -> T) -> T {
+    let before = GH_ENV.with(|e| e.replace(env));
+    let r = f();
+    GH_ENV.with(|e| *e.borrow_mut() = before);
+    r
 }
 
 fn gh_status() -> Value {
@@ -55,13 +77,16 @@ fn list_repos(owner: Option<String>) -> Res {
     // Pages are fetched five at a time in parallel; `--paginate` is ~5x slower.
     const BATCH: usize = 5;
     let mut all: Vec<Value> = vec![];
+    // The worker threads act as the same account as this one.
+    let env = GH_ENV.with(|e| e.borrow().clone());
     for start in (1..).step_by(BATCH) {
         let pages: Vec<Result<String, String>> = std::thread::scope(|s| {
             let handles: Vec<_> = (start..start + BATCH)
                 .map(|page| {
+                    let env = env.clone();
                     s.spawn(move || {
                         let path = format!("user/repos?per_page=100&page={page}&sort=pushed&affiliation=owner,collaborator,organization_member");
-                        gh(&["api", &path, "--jq", ".[] | {nameWithOwner: .full_name, description, isPrivate: .private, updatedAt: .pushed_at}"])
+                        with_env(env, || gh(&["api", &path, "--jq", ".[] | {nameWithOwner: .full_name, description, isPrivate: .private, updatedAt: .pushed_at}"]))
                     })
                 })
                 .collect();
@@ -90,7 +115,7 @@ fn clone_repo(repo: &str, parent_dir: &str) -> Res {
     let dest = Path::new(parent_dir).join(name);
     if dest.exists() {
         // Already cloned there: just use it.
-        let origin = run("git", &["remote", "get-url", "origin"], Some(&dest), None).ok().and_then(|u| crate::git::parse_github_slug(&u));
+        let origin = crate::util::run("git", &["remote", "get-url", "origin"], Some(&dest), None).ok().and_then(|u| crate::git::parse_github_slug(&u));
         if origin.is_some_and(|o| o.eq_ignore_ascii_case(repo)) {
             return Ok(Value::String(dest.to_string_lossy().into_owned()));
         }
@@ -107,7 +132,7 @@ fn valid_repo(repo: &str) -> bool {
     matches!(repo.split_once('/'), Some((o, n)) if ok(o) && ok(n))
 }
 
-fn valid_login(login: &str) -> bool {
+pub fn valid_login(login: &str) -> bool {
     (1..=39).contains(&login.len()) && !login.starts_with('-') && login.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
@@ -140,12 +165,13 @@ fn invite(repo: &str, login: &str) -> Res {
     Ok(Value::Null)
 }
 
-/// Run the GitHub CLI. Automated checks can point VIBE_FAKE_GH at a stand-in script.
+/// Run the GitHub CLI as this thread's account. Automated checks can point VIBE_FAKE_GH at a stand-in script.
 fn gh<S: AsRef<str>>(args: &[S]) -> Result<String, String> {
     let args: Vec<&str> = args.iter().map(AsRef::as_ref).collect();
+    let env = GH_ENV.with(|e| e.borrow().clone());
     match std::env::var("VIBE_FAKE_GH") {
-        Ok(fake) if !fake.is_empty() => run("node", &[&[fake.as_str()][..], &args].concat(), None, None),
-        _ => run("gh", &args, None, None),
+        Ok(fake) if !fake.is_empty() => run_env("node", &[&[fake.as_str()][..], &args].concat(), None, None, &env),
+        _ => run_env("gh", &args, None, None, &env),
     }
 }
 

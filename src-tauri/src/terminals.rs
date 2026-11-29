@@ -147,6 +147,10 @@ pub fn create(project_id: &str, opts: Value) -> Res {
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
     cmd.env("TERM_PROGRAM", "Vibeloft");
+    // gh and git in the project's terminals (Claude Code's too) act as the project's GitHub account.
+    for (k, v) in crate::ghaccount::project_env(project_id).unwrap_or_default() {
+        cmd.env(k, v);
+    }
     let mut child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     drop(pair.slave);
     let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;

@@ -348,9 +348,11 @@ fn create_from_template(opts: &Value) -> Res {
     let mut repo: Option<String> = None;
     if opts["createGithubRepo"] == true {
         let path_s = path.to_string_lossy().into_owned();
-        let created = util::run("gh", &["api", "user", "--jq", ".login"], None, None).and_then(|user| {
+        // Under the GitHub account picked for the project (none: gh's active account).
+        let created = crate::ghaccount::env_for(opts["githubAccount"].as_str()).and_then(|env| {
+            let user = util::run_env("gh", &["api", "user", "--jq", ".login"], None, None, &env)?;
             let full = format!("{}/{slug}", user.trim());
-            util::run("gh", &["repo", "create", &full, "--private", "--source", &path_s, "--remote", "origin", "--push"], Some(&path), None).map(|_| full)
+            util::run_env("gh", &["repo", "create", &full, "--private", "--source", &path_s, "--remote", "origin", "--push"], Some(&path), None, &env).map(|_| full)
         });
         match created {
             Ok(r) => repo = Some(r),

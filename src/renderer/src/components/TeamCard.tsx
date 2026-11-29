@@ -6,13 +6,14 @@ import { api } from '../ui'
 
 // One request per repo per session; the card's refresh and invites reload it.
 const cache = new Map<string, Promise<GhTeam>>()
-export function loadTeam(repo: string, fresh = false): Promise<GhTeam> {
-  if (fresh || !cache.has(repo)) {
-    const p = api.ghTeam(repo)
-    cache.set(repo, p)
-    p.catch(() => cache.delete(repo))
+export function loadTeam(repo: string, account: string | null | undefined, fresh = false): Promise<GhTeam> {
+  const key = `${repo}\n${account ?? ''}`
+  if (fresh || !cache.has(key)) {
+    const p = api.ghTeam(repo, account)
+    cache.set(key, p)
+    p.catch(() => cache.delete(key))
   }
-  return cache.get(repo)!
+  return cache.get(key)!
 }
 
 /** The people on the project's GitHub repo, what each has open, and invites. */
@@ -23,15 +24,16 @@ export function TeamCard(props: { ctx: AppCtx; projectId: string; repo: string }
   const [login, setLogin] = useState('')
   const [inviting, setInviting] = useState(false)
   const [note, setNote] = useState('')
+  const account = db.projects.find((p) => p.id === props.projectId)?.githubAccount
 
   const load = (fresh = false): void => {
     setError('')
-    loadTeam(props.repo, fresh).then(setTeam, (e: Error) => setError(e.message))
+    loadTeam(props.repo, account, fresh).then(setTeam, (e: Error) => setError(e.message))
   }
   useEffect(() => {
     setTeam(null)
     load()
-  }, [props.repo])
+  }, [props.repo, account])
 
   const open = db.workItems.filter((w) => w.projectId === props.projectId && w.status !== 'done')
   const openFor = (l: string): number => open.filter((w) => w.assignees?.includes(l)).length
@@ -42,7 +44,7 @@ export function TeamCard(props: { ctx: AppCtx; projectId: string; repo: string }
     setInviting(true)
     setNote('')
     try {
-      await api.ghInvite(props.repo, who)
+      await api.ghInvite(props.repo, who, account)
       setLogin('')
       setNote(`Invited @${who}. GitHub emails them; once they accept, they can clone the repo in Vibeloft and sync.`)
       load(true)

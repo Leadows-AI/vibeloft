@@ -26,6 +26,8 @@ pub fn handle(ch: &str, a: &Args) -> Option<Res> {
             Ok(Value::Object(STEPS.iter().map(|s| (s.to_string(), setup_command(s, &st))).collect()))
         }
         "setup:run" => step().map(run_setup_step),
+        // Argument: open the sign-in page in the default browser (false: you open it yourself, e.g. in a private window).
+        "setup:addGithubAccount" => Ok(add_github_account(a.0.first().and_then(Value::as_bool).unwrap_or(true))),
         "setup:cancel" => {
             cancel_step();
             Ok(Value::Null)
@@ -230,13 +232,31 @@ fn run_setup_step(step: &str) -> Value {
         emit(step, "\nDone.\n");
         return json!({ "ok": true, "status": setup_status() });
     }
-    let code = run_streaming(step, &command);
+    let code = run_streaming(step, &command, &[]);
     emit(step, &if code == 0 { "\nDone.\n".to_string() } else { format!("\nFinished with code {code}.\n") });
     json!({ "ok": code == 0, "status": setup_status() })
 }
 
+/// Sign in to one more GitHub account (output streams as the "ghLogin" step).
+/// gh makes the new account the active one; the one that was active stays the
+/// default, so adding an account never moves existing projects to it.
+fn add_github_account(open_browser: bool) -> Value {
+    let before = crate::ghaccount::accounts();
+    let active = before.iter().find(|a| a["active"] == true).and_then(|a| a["login"].as_str()).map(str::to_string);
+    let command = setup_command("ghLogin", &Value::Null)["command"].as_str().unwrap_or_default().to_string();
+    emit("ghLogin", &format!("> {command}\n"));
+    // gh opens the page with GH_BROWSER when it's set; a command that does nothing leaves it to you.
+    let no_browser: &[(&str, &str)] = if open_browser { &[] } else if IS_WIN { &[("GH_BROWSER", "cmd /c rem")] } else { &[("GH_BROWSER", "true")] };
+    let code = run_streaming("ghLogin", &command, no_browser);
+    if let Some(prev) = active.filter(|_| code == 0) {
+        let _ = util::run("gh", &["auth", "switch", "--hostname", "github.com", "--user", &prev], None, None);
+    }
+    emit("ghLogin", &if code == 0 { "\nDone.\n".to_string() } else { format!("\nFinished with code {code}.\n") });
+    json!({ "ok": code == 0, "accounts": crate::ghaccount::accounts() })
+}
+
 /// The command's exit code; -1 if it couldn't start or was cancelled.
-fn run_streaming(step: &str, command: &str) -> i32 {
+fn run_streaming(step: &str, command: &str, env: &[(&str, &str)]) -> i32 {
     let mut c = if IS_WIN {
         let mut c = util::command("powershell.exe");
         c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]);
@@ -246,7 +266,7 @@ fn run_streaming(step: &str, command: &str) -> i32 {
         c.args(["-lc", command]);
         c
     };
-    c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.envs(env.iter().copied()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = match c.spawn() {
         Ok(c) => c,
         Err(e) => {
