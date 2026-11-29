@@ -230,6 +230,10 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
                         {project.repo} <Icon name="external" size={12} />
                       </button>
                     </dd>
+                    <dt>GitHub account</dt>
+                    <dd>
+                      <GitHubAccount account={project.githubAccount} />
+                    </dd>
                   </>
                 )}
                 {info?.branch && (
@@ -474,6 +478,15 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
       {editing && <ProjectForm ctx={ctx} project={project} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
     </div>
   )
+}
+
+/** The project's own account, else gh's active one (asked each time: it can be switched outside the app). */
+function GitHubAccount(props: { account?: string | null }): ReactNode {
+  const [text, setText] = useState('Checking…')
+  useEffect(() => {
+    if (!props.account) api.ghStatus().then((gh) => setText(gh.user ?? gh.message), () => setText('Unknown'))
+  }, [props.account])
+  return props.account || text
 }
 
 function Overview(props: {

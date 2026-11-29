@@ -364,6 +364,33 @@ fn ensure_label(repo: &str, name: &str, made: &mut Vec<String>) {
     made.push(name.to_string());
 }
 
+/// ensure_label can't report why it failed, so gh later says only "'x' not found".
+/// When that's down to the account's access, say so instead.
+fn label_error(user: &str, access: &str, repo: &str, e: String) -> String {
+    let missing = e.contains("could not add label") || ["'status:", "'priority:"].iter().any(|p| e.contains(p) && e.contains("not found"));
+    let level = match access {
+        "READ" => "read",
+        "TRIAGE" => "triage",
+        _ => return e,
+    };
+    if !missing {
+        return e;
+    }
+    format!("GitHub account \"{user}\" only has {level} access to {repo}, so it can't create the labels Vibeloft uses for board column and priority. Ask a repository admin for Write access, or use another account (Edit project › GitHub account, or the default under Settings › Setup › GitHub).")
+}
+
+/// `who` caches (login, access) so one sync looks them up at most once.
+fn explain_label_error(repo: &str, e: String, who: &mut Option<(String, String)>) -> String {
+    if !e.contains("not found") {
+        return e;
+    }
+    let ask = |args: &[&str]| gh(args).map(|o| o.trim().to_string()).unwrap_or_default();
+    let (user, access) = who.get_or_insert_with(|| {
+        (ask(&["api", "user", "--jq", ".login"]), ask(&["repo", "view", repo, "--json", "viewerPermission", "--jq", ".viewerPermission"]))
+    });
+    label_error(user, access, repo, e)
+}
+
 /// Returns whether anything was changed on GitHub.
 fn push_labels(repo: &str, num: &str, item: &Value, issue: &Value, made: &mut Vec<String>) -> Result<bool, String> {
     let (add, remove) = label_diff(item, issue);
@@ -468,6 +495,8 @@ fn sync_issues(project_id: &str) -> Res {
     // 2. Push or pull existing items.
     let mut labels_ready = false;
     let mut made: Vec<String> = vec![];
+    let mut who = None;
+    let mut explained = false;
     for item in &items {
         let mut step = || -> Result<(), String> {
             let title = s(item, "title");
@@ -589,7 +618,11 @@ fn sync_issues(project_id: &str) -> Res {
             Ok(())
         };
         if let Err(e) = step() {
-            err_push(&mut result, format!("{}: {e}", s(item, "title")));
+            let mut msg = explain_label_error(&repo, e.clone(), &mut who);
+            if msg != e && std::mem::replace(&mut explained, true) {
+                msg = "not synced, for the same access reason.".into();
+            }
+            err_push(&mut result, format!("{}: {msg}", s(item, "title")));
         }
     }
 
@@ -610,6 +643,16 @@ mod tests {
 
     fn issue(labels: &[&str]) -> Value {
         json!({ "labels": labels.iter().map(|n| json!({ "name": n })).collect::<Vec<_>>() })
+    }
+
+    #[test]
+    fn label_errors_name_the_access_problem() {
+        let msg = |access: &str, e: &str| label_error("octo", access, "o/r", e.into());
+        let gh = "could not add label: 'status:backlog' not found";
+        assert!(msg("READ", gh).starts_with("GitHub account \"octo\" only has read access to o/r"));
+        assert!(msg("TRIAGE", "'priority:high' not found").contains("triage access"));
+        assert_eq!(msg("WRITE", gh), gh);
+        assert_eq!(msg("READ", "HTTP 404: Not Found"), "HTTP 404: Not Found");
     }
 
     #[test]
