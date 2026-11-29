@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GhAccount } from '../../../shared/types'
 import { Icon } from '../icons'
 import { api, Field } from '../ui'
@@ -6,6 +6,12 @@ import { api, Field } from '../ui'
 // Several GitHub accounts. They live in the GitHub CLI (each `gh auth login`
 // adds one); the active one is the default, and a project can pick another
 // in its settings. Vibeloft never stores a token.
+
+/** GitHub's page for entering the one-time code. */
+const DEVICE_URL = 'https://github.com/login/device'
+
+/** Who gh says it signed in ("✓ Logged in as zoe-co"). */
+const logLogin = (log: string): string | undefined => log.match(/Logged in as ([A-Za-z0-9-]+)/i)?.[1]
 
 const errText = (e: unknown): string => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -45,6 +51,11 @@ export function GithubAccountsCard(props: { onChange?: () => void }): ReactNode 
   const [busy, setBusy] = useState<string | null>(null)
   const [log, setLog] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // Adding an account: pick how to open GitHub's page, then follow the steps.
+  const [adding, setAdding] = useState<null | 'choose' | 'browser' | 'private'>(null)
+  const [result, setResult] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null)
+  const [details, setDetails] = useState(false)
+  const [copied, setCopied] = useState<'code' | 'link' | null>(null)
 
   const refresh = (): void => {
     setError(null)
@@ -54,7 +65,17 @@ export function GithubAccountsCard(props: { onChange?: () => void }): ReactNode 
     })
   }
   useEffect(refresh, [])
-  useEffect(() => api.onSetupOutput((e) => e.step === 'ghLogin' && setLog((l) => `${l}${e.text}`.slice(-6000))), [])
+  // gh's output: the one-time code, and who got signed in.
+  const logRef = useRef('')
+  useEffect(
+    () =>
+      api.onSetupOutput((e) => {
+        if (e.step !== 'ghLogin') return
+        logRef.current = `${logRef.current}${e.text}`.slice(-6000)
+        setLog(logRef.current)
+      }),
+    []
+  )
 
   const act = async (key: string, run: () => Promise<GhAccount[]>): Promise<void> => {
     setBusy(key)
@@ -69,13 +90,51 @@ export function GithubAccountsCard(props: { onChange?: () => void }): ReactNode 
     }
   }
 
-  const add = (): Promise<void> =>
-    act('add', async () => {
+  const add = (mode: 'browser' | 'private'): Promise<void> => {
+    const before = new Set((accounts ?? []).map((a) => a.login.toLowerCase()))
+    setAdding(mode)
+    setResult(null)
+    setDetails(false)
+    setCopied(null)
+    return act('add', async () => {
+      logRef.current = ''
       setLog('')
-      const r = await api.addGithubAccount()
-      if (!r.ok) setError('Signing in didn’t finish. The output below says why.')
-      return r.accounts
+      try {
+        const r = await api.addGithubAccount(mode === 'browser')
+        if (!r.ok) {
+          setError('Signing in didn’t finish. Try again; “Show details” has what GitHub said.')
+          return r.accounts
+        }
+        const fresh = r.accounts.filter((a) => !before.has(a.login.toLowerCase()))
+        if (fresh.length) {
+          const login = fresh[0].login
+          setResult({
+            tone: 'ok',
+            text: before.size
+              ? `Added ${login}. To use it for a project, open the project's Edit project › GitHub account.`
+              : `Signed in as ${login}.`
+          })
+        } else {
+          // GitHub approved an account that was already here: the browser was signed in to it.
+          const who = logLogin(logRef.current) ?? 'an account that was already added'
+          setResult({
+            tone: 'warn',
+            text: `GitHub signed in ${who} again, so nothing changed. Your browser is signed in to that account. Switch to the other one on github.com (your picture › Switch account or Add account), or use a private window, then add it again.`
+          })
+        }
+        return r.accounts
+      } finally {
+        setAdding(null)
+      }
     })
+  }
+
+  const copy = (what: 'code' | 'link', text: string): void => {
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopied(what)
+      setTimeout(() => setCopied((c) => (c === what ? null : c)), 1500)
+    }, () => {})
+  }
 
   const signOut = (login: string): void => {
     if (!confirm(`Sign ${login} out of the GitHub CLI on this computer? Projects set to use ${login} stop syncing until you add it again.`)) return
@@ -83,6 +142,7 @@ export function GithubAccountsCard(props: { onChange?: () => void }): ReactNode 
   }
 
   const code = busy === 'add' ? log.match(/code:\s*([A-Z0-9]{4}-[A-Z0-9]{4})/)?.[1] : undefined
+  const link = log.match(/https:\/\/github\.com\/login\/device\S*/)?.[0] ?? DEVICE_URL
 
   return (
     <section className="card">
@@ -124,34 +184,112 @@ export function GithubAccountsCard(props: { onChange?: () => void }): ReactNode 
         </ul>
       )}
 
-      {busy === 'add' && (
-        <div className="account-login">
+      {adding === 'choose' && (
+        <div className="account-login gh-add">
           <p>
-            <b>Finish signing in in your browser.</b>{' '}
-            <span className="muted">
-              To add a different account, sign out of GitHub in the browser first (or copy the link into a private window).
-            </span>
+            <b>{accounts?.length ? 'Add another GitHub account' : 'Sign in to GitHub'}</b>
           </p>
-          {code && (
-            <div className="setup-code">
-              Enter this code on the GitHub page that opened: <b>{code}</b>
-            </div>
+          <p className="muted small">
+            GitHub approves the sign-in as whoever is signed in to the browser you use.{' '}
+            {accounts?.length ? `Your ${accounts.length === 1 ? 'account stays' : 'accounts stay'} signed in here either way.` : ''}
+          </p>
+          <div className="gh-add-choices">
+            <button className="gh-add-choice" onClick={() => void add('browser')}>
+              <b>Use my browser</b>
+              <span className="muted small">
+                Opens GitHub in your usual browser. If it's signed in to a different account, switch first on github.com: your picture › Switch account (or
+                Add account).
+              </span>
+            </button>
+            <button className="gh-add-choice" onClick={() => void add('private')}>
+              <b>Use a private window</b>
+              <span className="muted small">Vibeloft gives you a link and a code; open the link in a private (incognito) window or another browser and sign in there.</span>
+            </button>
+          </div>
+          <div className="row gap-s">
+            <button className="btn ghost" onClick={() => setAdding(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {busy === 'add' && (
+        <div className="account-login gh-add">
+          <ol className="gh-steps">
+            <li>
+              <span>
+                {adding === 'private' ? (
+                  <>
+                    Open <b>{link.replace('https://', '')}</b> in a private window and sign in as the account to add.
+                  </>
+                ) : (
+                  <>
+                    GitHub opened in your browser. <b>Check the account name it shows</b>; if it's not the one to add, switch there first.
+                  </>
+                )}
+              </span>
+              <span className="row gap-s">
+                {adding === 'private' && (
+                  <button className="btn small-btn primary" onClick={() => copy('link', link)}>
+                    <Icon name="copy" size={13} /> {copied === 'link' ? 'Copied' : 'Copy link'}
+                  </button>
+                )}
+                <button className="btn small-btn" onClick={() => void api.openUrl(link)} title="Open GitHub's page in your usual browser">
+                  <Icon name="external" size={13} /> {adding === 'private' ? 'Open in my browser' : 'Open again'}
+                </button>
+              </span>
+            </li>
+            <li>
+              <span>Enter this code on GitHub:</span>
+              {code ? (
+                <span className="row gap-s">
+                  <code className="gh-code">{code}</code>
+                  <button className="btn small-btn" onClick={() => copy('code', code)}>
+                    <Icon name="copy" size={13} /> {copied === 'code' ? 'Copied' : 'Copy'}
+                  </button>
+                </span>
+              ) : (
+                <span className="muted small">Getting a code…</span>
+              )}
+            </li>
+            <li>
+              <span>
+                Click <b>Authorize</b> on GitHub. <span className="muted">This page updates by itself.</span>
+              </span>
+            </li>
+          </ol>
+          <div className="row gap-s">
+            <button className="btn ghost" onClick={() => void api.cancelSetupStep()}>
+              Cancel
+            </button>
+            <button className="link small" onClick={() => setDetails((d) => !d)}>
+              {details ? 'Hide details' : 'Show details'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {result && <div className={`notice ${result.tone} small`}>{result.text}</div>}
+      {error && (
+        <div className="notice bad small">
+          {error}{' '}
+          {log.trim() && (
+            <button className="link small" onClick={() => setDetails((d) => !d)}>
+              {details ? 'Hide details' : 'Show details'}
+            </button>
           )}
         </div>
       )}
-      {error && <div className="notice bad small">{error}</div>}
-      {log.trim() && (busy === 'add' || error) && <pre className="setup-log">{log}</pre>}
+      {details && log.trim() && <pre className="setup-log">{log}</pre>}
 
-      <div className="row gap-s account-actions">
-        <button className={`btn ${accounts?.length ? '' : 'primary'}`} disabled={!!busy} onClick={() => void add()}>
-          <Icon name="plus" size={14} /> {busy === 'add' ? 'Signing in…' : accounts?.length ? 'Add account' : 'Sign in to GitHub'}
-        </button>
-        {busy === 'add' && (
-          <button className="btn ghost" onClick={() => void api.cancelSetupStep()}>
-            Cancel
+      {!adding && !busy && (
+        <div className="row gap-s account-actions">
+          <button className={`btn ${accounts?.length ? '' : 'primary'}`} onClick={() => setAdding('choose')}>
+            <Icon name="plus" size={14} /> {accounts?.length ? 'Add account' : 'Sign in to GitHub'}
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   )
 }

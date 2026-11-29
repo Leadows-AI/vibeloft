@@ -520,8 +520,11 @@ export interface VibeApi {
   ghAccounts(): Promise<GhAccount[]>
   ghSwitchAccount(login: string): Promise<GhAccount[]>
   ghLogoutAccount(login: string): Promise<GhAccount[]>
-  /** Sign in to one more account (output arrives as the 'ghLogin' setup step); the default stays as it was. */
-  addGithubAccount(): Promise<{ ok: boolean; accounts: GhAccount[] }>
+  /**
+   * Sign in to one more account (output arrives as the 'ghLogin' setup step); the default stays as it was.
+   * openBrowser false: GitHub's page isn't opened, so you can open it yourself (e.g. in a private window).
+   */
+  addGithubAccount(openBrowser?: boolean): Promise<{ ok: boolean; accounts: GhAccount[] }>
   // `account`: the GitHub login to act as (omitted or null: the active account).
   ghListRepos(owner?: string, account?: string | null): Promise<GhRepo[]>
   ghClone(repo: string, parentDir: string, account?: string | null): Promise<string>
