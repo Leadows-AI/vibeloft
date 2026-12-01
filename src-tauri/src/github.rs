@@ -122,8 +122,30 @@ fn clone_repo(repo: &str, parent_dir: &str) -> Res {
         return Err(format!("{} already exists and isn't a clone of {repo}. Choose another folder to clone into.", dest.display()));
     }
     let d = dest.to_string_lossy().into_owned();
-    gh(&["repo", "clone", repo, &d])?;
+    gh(&["repo", "clone", repo, &d]).map_err(|e| explain_clone_error(repo, e))?;
     Ok(Value::String(d))
+}
+
+/// GitHub answers "Could not resolve to a Repository" both for a wrong name and for a
+/// private repository this account can't see. Say so, and look for an account that can.
+fn explain_clone_error(repo: &str, e: String) -> String {
+    if !e.contains("Could not resolve to a Repository") {
+        return e;
+    }
+    let user = gh(&["api", "user", "--jq", ".login"]).unwrap_or_default().trim().to_string();
+    let other = ghaccount::accounts().iter().map(|a| s(a, "login").to_string()).find(|login| {
+        !login.eq_ignore_ascii_case(&user)
+            && as_account(Some(login.as_str()), || gh(&["api", &format!("repos/{repo}"), "--jq", ".full_name"]).map(Value::String)).is_ok()
+    });
+    clone_error(repo, &user, other.as_deref())
+}
+
+fn clone_error(repo: &str, user: &str, other: Option<&str>) -> String {
+    let account = if user.is_empty() { "Your GitHub account".to_string() } else { format!("GitHub account \"{user}\"") };
+    match other {
+        Some(other) => format!("{account} can't access {repo}, but \"{other}\" can. Choose \"{other}\" under GitHub account and try again."),
+        None => format!("{account} can't find {repo}. Check the link. If the repository is private, ask its owner to invite this account (and accept the invitation), or add an account that has access in Settings › Setup › GitHub."),
+    }
 }
 
 // Both end up in an API path, so only GitHub's own character sets get through.
@@ -653,6 +675,14 @@ mod tests {
         assert!(msg("TRIAGE", "'priority:high' not found").contains("triage access"));
         assert_eq!(msg("WRITE", gh), gh);
         assert_eq!(msg("READ", "HTTP 404: Not Found"), "HTTP 404: Not Found");
+    }
+
+    #[test]
+    fn clone_errors_name_the_account() {
+        assert_eq!(explain_clone_error("o/r", "network down".into()), "network down");
+        assert!(clone_error("o/r", "ana", None).starts_with("GitHub account \"ana\" can't find o/r."));
+        assert!(clone_error("o/r", "ana", Some("zoe")).contains("Choose \"zoe\" under GitHub account"));
+        assert!(clone_error("o/r", "", None).starts_with("Your GitHub account can't find"));
     }
 
     #[test]
