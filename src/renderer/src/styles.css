@@ -5087,3 +5087,103 @@ kbd {
 .foot-hint {
   margin-right: auto;
 }
+
+/* ---------- plugins ---------- */
+.plugins-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.plugins-toolbar select.input {
+  width: auto;
+}
+.plugins-search {
+  position: relative;
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+.plugins-search .icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.plugins-search .input {
+  padding-left: 32px;
+}
+.plugins-target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.plugins-page > .notice {
+  margin-bottom: 14px;
+  cursor: pointer;
+}
+.plugin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 0;
+  min-width: 0;
+}
+.plugin-card.off {
+  opacity: 0.75;
+}
+.plugin-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.plugin-card-head h3 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plugin-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.plugin-meta .icon {
+  vertical-align: -2px;
+}
+.plugin-desc {
+  margin: 0;
+  flex: 1;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.plugin-path {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plugin-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.plugin-actions .spacer {
+  flex: 1;
+}
+.plugin-actions .link .icon {
+  vertical-align: -2px;
+}
+.plugins-more {
+  display: flex;
+  justify-content: center;
+  margin: 18px 0;
+}
+.plugins-markets {
+  margin-top: 20px;
+}

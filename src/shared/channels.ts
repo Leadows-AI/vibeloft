@@ -122,7 +122,16 @@ export const CALLS = {
   gitLogSince: 'git:logSince',
   createFromTemplate: 'template:create',
   clipboardText: 'clip:text',
-  clipboardHasImage: 'clip:hasImage'
+  clipboardHasImage: 'clip:hasImage',
+
+  pluginsList: 'plugins:list',
+  pluginInstall: 'plugins:install',
+  pluginUninstall: 'plugins:uninstall',
+  pluginEnable: 'plugins:enable',
+  pluginDisable: 'plugins:disable',
+  pluginUpdate: 'plugins:update',
+  pluginsRefresh: 'plugins:refresh',
+  pluginAddMarketplace: 'plugins:addMarketplace'
 } as const
 
 export const EVENTS = {

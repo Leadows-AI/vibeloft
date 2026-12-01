@@ -19,6 +19,7 @@ mod gitops;
 mod hooks;
 mod links;
 mod mobile;
+mod plugins;
 mod reports;
 mod setup;
 mod store;
@@ -53,6 +54,7 @@ const HANDLERS: &[Handler] = &[
     claude_sessions::handle,
     claude_usage::handle,
     mobile::handle,
+    plugins::handle,
     setup::handle,
     account::handle,
 ];

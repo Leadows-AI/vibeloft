@@ -7,6 +7,7 @@ export type Screen =
   | 'timeline'
   | 'customers'
   | 'settings'
+  | 'plugins'
   | 'project:overview'
   | 'project:board'
   | 'project:timeline'
@@ -35,6 +36,7 @@ export const SCREEN_NAMES: Record<Screen, string> = {
   timeline: 'Deliveries',
   customers: 'Customers',
   settings: 'Settings',
+  plugins: 'Plugins',
   'project:overview': 'a project’s Overview tab',
   'project:board': 'a project’s Features & bugs tab',
   'project:timeline': 'a project’s Timeline tab',
@@ -254,6 +256,13 @@ Cost is at Anthropic's API prices and matches Claude Code's own \`/cost\`. On a 
     screens: ['settings'],
     keywords: 'settings appearance setup check theme dark light font fonts google model account login github format',
     body: `**Settings** has the light/dark theme, the **interface and code fonts** (type any family from fonts.google.com; it's downloaded once and works offline), format-on-save and **updates** (Appearance, Editor and Updates tabs). The **Setup** tab has three parts: **Setup check** (what's installed on this computer), **Claude Code** (your Claude account: see who's signed in, switch or sign out; and the **Claude model** used everywhere in Vibeloft) and **GitHub** (your GitHub accounts and the default projects folder). The tiles at the top open the right part.`
+  },
+  {
+    id: 'plugins',
+    title: 'Plugins: browse and install Claude Code plugins',
+    screens: ['plugins'],
+    keywords: 'plugin plugins marketplace install uninstall remove enable disable update skills agents commands mcp extensions',
+    body: `**Plugins** (in the sidebar) lists every Claude Code plugin your marketplaces offer. **Discover** lets you search, filter by marketplace or category and sort by installs; **Install** adds a plugin **for you** (all projects) or **in one project** (saved in the project's \`.claude/settings.json\`, so teammates get it too): pick which with the **Install** menu. **Installed** shows what Claude Code has, where you can turn plugins off and on, update or remove them. **Refresh** fetches the latest catalog and **+ Marketplace** adds another one (owner/repo or a URL). Start a new Claude Code session (or run /reload-plugins) after a change.`
   },
   {
     id: 'updates',
