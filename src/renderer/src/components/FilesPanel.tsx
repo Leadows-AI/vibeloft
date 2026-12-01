@@ -676,7 +676,8 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
         )}
 
         {/* The editor stays mounted and is only hidden, so it keeps its state. */}
-        <div className="editor-host" ref={host} style={{ display: active?.kind === 'text' ? 'block' : 'none' }} />
+        {/* With fixedOverflowWidgets the right-click menu is attached here, outside .monaco-editor; monaco-component gives it the theme colours. */}
+        <div className="editor-host monaco-component" ref={host} style={{ display: active?.kind === 'text' ? 'block' : 'none' }} />
 
         {!active && (
           <div className="term-empty">
