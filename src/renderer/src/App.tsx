@@ -6,6 +6,7 @@ import { Dashboard } from './components/Dashboard'
 import { ProjectForm } from './components/ProjectForm'
 import { ProjectView, type ProjectTab } from './components/ProjectView'
 import { SettingsView } from './components/SettingsView'
+import { PluginsView } from './components/PluginsView'
 import { TimelineAll } from './components/Timeline'
 import mark from './assets/vibeloft-mark.svg'
 import { useWaitingProjects } from './attention'
@@ -31,6 +32,7 @@ export type Route =
   | { view: 'timeline' }
   | { view: 'customers' }
   | { view: 'settings' }
+  | { view: 'plugins' }
   | { view: 'project'; id: string; tab?: ProjectTab }
 
 export interface AppCtx {
@@ -245,6 +247,7 @@ export default function App(): ReactNode {
           <NavItem active={route.view === 'dashboard'} onClick={() => go({ view: 'dashboard' })} icon="dashboard" label="Dashboard" />
           <NavItem active={route.view === 'timeline'} onClick={() => go({ view: 'timeline' })} icon="flag" label="Deliveries" />
           <NavItem active={route.view === 'customers'} onClick={() => go({ view: 'customers' })} icon="users" label="Customers" />
+          <NavItem active={route.view === 'plugins'} onClick={() => go({ view: 'plugins' })} icon="puzzle" label="Plugins" />
           <NavItem active={route.view === 'settings'} onClick={() => go({ view: 'settings' })} icon="sliders" label="Settings" />
         </nav>
 
@@ -287,6 +290,7 @@ export default function App(): ReactNode {
         {route.view === 'timeline' && <TimelineAll ctx={ctx} />}
         {route.view === 'customers' && <Customers ctx={ctx} />}
         {route.view === 'settings' && <SettingsView ctx={ctx} />}
+        {route.view === 'plugins' && <PluginsView ctx={ctx} />}
         {route.view === 'project' && db.projects.some((p) => p.id === route.id) && (
           <ProjectView key={route.id} ctx={ctx} projectId={route.id} initialTab={route.tab} />
         )}

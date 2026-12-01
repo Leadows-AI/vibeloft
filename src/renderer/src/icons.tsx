@@ -153,7 +153,10 @@ const SHAPES = {
   phone: <path d="M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3zM11 18h2" />,
   download: <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />,
   copy: <path d="M9 9h10v11H9zM5 15V4h10" />,
-  gauge: <path d="M4 17a8 8 0 1 1 16 0M12 17l4-5" />
+  gauge: <path d="M4 17a8 8 0 1 1 16 0M12 17l4-5" />,
+  puzzle: (
+    <path d="M10 4.5a2 2 0 0 1 4 0V6h3.5A1.5 1.5 0 0 1 19 7.5V11h-1.5a2 2 0 0 0 0 4H19v3.5a1.5 1.5 0 0 1-1.5 1.5H14v-1.5a2 2 0 0 0-4 0V20H6.5A1.5 1.5 0 0 1 5 18.5V15h1.5a2 2 0 0 0 0-4H5V7.5A1.5 1.5 0 0 1 6.5 6H10z" />
+  )
 } satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof SHAPES

@@ -661,6 +661,19 @@ export interface VibeApi {
   /** Clipboard contents, for terminal paste. */
   clipboardText(): Promise<string>
   clipboardHasImage(): Promise<boolean>
+
+  /** Claude Code plugins: installed ones and everything the configured marketplaces offer. */
+  pluginsList(): Promise<PluginCatalog>
+  /** `dir`: the project folder, for the project and local scopes. Each returns the fresh catalog. */
+  pluginInstall(id: string, scope: PluginScope, dir?: string | null): Promise<PluginCatalog>
+  pluginUninstall(id: string, scope: PluginScope, dir?: string | null): Promise<PluginCatalog>
+  pluginEnable(id: string, scope: PluginScope, dir?: string | null): Promise<PluginCatalog>
+  pluginDisable(id: string, scope: PluginScope, dir?: string | null): Promise<PluginCatalog>
+  pluginUpdate(id: string, scope: PluginScope, dir?: string | null): Promise<PluginCatalog>
+  /** Fetch the latest catalog from every marketplace. */
+  pluginsRefresh(): Promise<PluginCatalog>
+  /** Add a marketplace: owner/repo, a git or https URL, or a folder. */
+  pluginAddMarketplace(source: string): Promise<PluginCatalog>
   /** Bring the app window to the front. */
   focusWindow(): void
   /** Flash the taskbar / bounce the Dock icon when the app isn't focused. */
@@ -681,4 +694,52 @@ export interface ClaudeAccount {
   subscriptionType: string | null
   loginExpiresAt: string | null
   error?: string
+}
+
+export type PluginScope = 'user' | 'project' | 'local'
+
+/** A plugin Claude Code has installed (`claude plugin list --json`). */
+export interface InstalledPlugin {
+  id: string
+  version: string
+  scope: PluginScope | 'managed'
+  enabled: boolean
+  installPath?: string
+  installedAt?: string
+  lastUpdated?: string
+  projectPath?: string
+  displayName?: string
+  summary?: string
+  category?: string
+  /** 'on': your organization keeps it on. */
+  lock?: string
+}
+
+/** A plugin a marketplace offers. */
+export interface AvailablePlugin {
+  pluginId: string
+  name: string
+  description?: string
+  marketplaceName: string
+  version?: string
+  installCount?: number
+  category?: string
+  author?: string
+  homepage?: string
+  keywords?: string[]
+  source?: { source: string; url?: string; repo?: string; path?: string }
+}
+
+export interface PluginMarketplace {
+  name: string
+  source: string
+  repo?: string
+  url?: string
+  installLocation?: string
+}
+
+export interface PluginCatalog {
+  installed: InstalledPlugin[]
+  available: AvailablePlugin[]
+  marketplaces: PluginMarketplace[]
 }
