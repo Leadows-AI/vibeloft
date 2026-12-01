@@ -147,10 +147,6 @@ code {
   flex-direction: column;
   min-height: 0;
   padding: 14px 10px;
-  -webkit-app-region: drag;
-}
-.sidebar * {
-  -webkit-app-region: no-drag;
 }
 .brand {
   display: flex;
@@ -159,7 +155,6 @@ code {
   padding: 8px 10px 16px;
   margin-bottom: 8px;
   border-bottom: 1px solid var(--border);
-  -webkit-app-region: drag;
 }
 .brand-mark-img {
   width: 34px;
