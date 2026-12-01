@@ -12,7 +12,11 @@ interface TauriGlobal {
 const T = (window as unknown as { __TAURI__?: TauriGlobal }).__TAURI__
 
 if (T) {
-  const ipc = (channel: string, ...args: unknown[]): Promise<unknown> => T.core.invoke('ipc', { channel, args })
+  // Tauri rejects with the Rust error string; the UI expects an Error.
+  const ipc = (channel: string, ...args: unknown[]): Promise<unknown> =>
+    T.core.invoke('ipc', { channel, args }).catch((e) => {
+      throw e instanceof Error ? e : new Error(String(e))
+    })
   const fire = (channel: string, ...args: unknown[]): void => void ipc(channel, ...args).catch(() => {})
   const ua = navigator.userAgent
   ;(window as unknown as { vibe: VibeApi }).vibe = {
