@@ -10,8 +10,9 @@ graphify-out/manifest.json
 graphify-out/.graphify_*
 
 # Tauri
-src-tauri/target/
-src-tauri/gen/
+src-tauri/target/*
+src-tauri/src-tauri/target/*
+src-tauri/gen/*
 .claude/worktrees/
 
 graphify-out/
