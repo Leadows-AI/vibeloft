@@ -104,6 +104,7 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
   const [conflict, setConflict] = useState<string | null>(null)
   const [cursor, setCursor] = useState({ line: 1, col: 1 })
   const [menu, setMenu] = useState<{ x: number; y: number; entry: FileEntry | null } | null>(null)
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; rel: string } | null>(null)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [quickOpen, setQuickOpen] = useState(false)
   const [note, setNote] = useState<string | null>(null)
@@ -428,6 +429,13 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
     rerender()
   }
 
+  /** Close several tabs, asking once if any of them has unsaved changes. */
+  function closeTabs(rels: string[]): void {
+    const dirty = s.tabs.filter((t) => rels.includes(t.rel) && isDirty(t))
+    if (dirty.length && !confirm(`${dirty.length} file${dirty.length > 1 ? 's have' : ' has'} unsaved changes. Close and lose them?`)) return
+    for (const rel of rels) closeTab(rel, false)
+  }
+
   // ---------- create / rename / delete ----------
 
   /** Expand every folder above a path so it's visible in the tree. */
@@ -537,7 +545,7 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
   const menuDir = menu?.entry ? (menu.entry.type === 'dir' ? menu.entry.rel : parentOf(menu.entry.rel)) : ''
 
   return (
-    <div className="files-panel" onClick={() => menu && setMenu(null)}>
+    <div className="files-panel" onClick={() => (menu && setMenu(null), tabMenu && setTabMenu(null))}>
       <aside className="file-tree">
         <div className="side-switch" role="tablist">
           <button className={mode === 'explorer' ? 'on' : ''} onClick={() => setMode('explorer')} title="Explorer">
@@ -604,6 +612,11 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
                   rerender()
                 }}
                 onAuxClick={(e) => e.button === 1 && closeTab(t.rel)}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  setMenu(null)
+                  setTabMenu({ x: e.clientX, y: e.clientY, rel: t.rel })
+                }}
               >
                 <TreeIcon name={t.rel.split('/').pop()!} type="file" env={t.kind === 'env'} />
                 <span className="editor-tab-name">{t.rel.split('/').pop()}</span>
@@ -767,6 +780,21 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
           )}
         </div>
       )}
+
+      {tabMenu && (() => {
+        const rels = s.tabs.map((t) => t.rel)
+        const i = rels.indexOf(tabMenu.rel)
+        const pick = (list: string[]) => () => (setTabMenu(null), closeTabs(list))
+        return (
+          <div className="ctx-menu" style={{ left: tabMenu.x, top: tabMenu.y }} onClick={(e) => e.stopPropagation()}>
+            <button onClick={pick([tabMenu.rel])}>Close</button>
+            <button disabled={rels.length < 2} onClick={pick(rels.filter((r) => r !== tabMenu.rel))}>Close others</button>
+            <button disabled={i === rels.length - 1} onClick={pick(rels.slice(i + 1))}>Close to the right</button>
+            <button onClick={pick(s.tabs.filter((t) => !isDirty(t)).map((t) => t.rel))}>Close saved</button>
+            <button onClick={pick(rels)}>Close all</button>
+          </div>
+        )
+      })()}
 
       {dialog && (
         <NameDialog
