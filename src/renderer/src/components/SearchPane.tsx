@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from '../icons'
 import type { SearchOptions, TextSearchFile } from '../../../shared/types'
-import { api } from '../ui'
+import { api, confirmed } from '../ui'
 
 // Search inside every file of the project (Ctrl+Shift+F), with replace-all.
 // .env files are never searched, so secrets don't show up in results.
@@ -60,7 +60,7 @@ export function SearchPane(props: { projectId: string; onOpen: (rel: string, lin
   async function replaceAll(): Promise<void> {
     if (!results?.length) return
     const files = results.map((r) => r.rel)
-    if (!confirm(`Replace ${total} match${total === 1 ? '' : 'es'} in ${files.length} file${files.length === 1 ? '' : 's'} with "${replace}"?\n\nTip: commit first, so you can undo this in the Git tab.`)) return
+    if (!(await confirmed(`Replace ${total} match${total === 1 ? '' : 'es'} in ${files.length} file${files.length === 1 ? '' : 's'} with "${replace}"?\n\nTip: commit first, so you can undo this in the Git tab.`))) return
     try {
       const changed = await api.replaceText(props.projectId, files, query, replace, opts)
       setNote(`Replaced in ${changed} file${changed === 1 ? '' : 's'}.`)

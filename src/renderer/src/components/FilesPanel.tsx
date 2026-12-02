@@ -7,7 +7,7 @@ import { monaco, monoOptions, setEditorTheme } from '../monaco'
 import { takeRequests } from '../filesBridge'
 import { canFormat, formatCode, projectPrettier, resetPrettierConfig } from '../prettier'
 import { addSubproject, projectAt } from '../subproject'
-import { api, Field, Modal } from '../ui'
+import { api, confirmed, Field, Modal } from '../ui'
 import type { AskClaude, ProjectTab } from './ProjectView'
 import { QuickOpen } from './QuickOpen'
 import { SearchPane } from './SearchPane'
@@ -217,7 +217,8 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
         editor.setModel(active.model)
         if (active.viewState) editor.restoreViewState(active.viewState)
       }
-      editor.focus()
+      // Opened from the tree: keep focus there so keys like Delete act on the selected row.
+      if (!document.activeElement?.closest('.tree-row')) editor.focus()
       jumpIfShown()
       syncFromDisk(active)
     } else if (editor.getModel()) {
@@ -413,11 +414,11 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
     rerender()
   }
 
-  function closeTab(rel: string, ask = true): void {
+  async function closeTab(rel: string, ask = true): Promise<void> {
     const i = s.tabs.findIndex((t) => t.rel === rel)
     if (i < 0) return
     const t = s.tabs[i]
-    if (ask && isDirty(t) && !confirm(`"${rel.split('/').pop()}" has unsaved changes. Close it and lose them?`)) return
+    if (ask && isDirty(t) && !(await confirmed(`"${rel.split('/').pop()}" has unsaved changes. Close it and lose them?`))) return
     if (editorRef.current && t.model && editorRef.current.getModel() === t.model) editorRef.current.setModel(null)
     t.model?.dispose()
     s.tabs.splice(i, 1)
@@ -465,7 +466,7 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
 
   async function deleteEntry(e: FileEntry): Promise<void> {
     const what = e.type === 'dir' ? `the folder "${e.rel}" and everything in it` : `"${e.rel}"`
-    if (!confirm(`Move ${what} to the ${api.platform === 'darwin' ? 'Trash' : 'Recycle Bin'}?`)) return
+    if (!(await confirmed(`Move ${what} to the ${api.platform === 'darwin' ? 'Trash' : 'Recycle Bin'}?`))) return
     try {
       await api.deleteEntry(projectId, e.rel)
       for (const t of s.tabs.filter((t) => t.rel === e.rel || t.rel.startsWith(`${e.rel}/`))) closeTab(t.rel, false)
@@ -494,8 +495,15 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
           <button
             className={`tree-row ${s.active === e.rel ? 'on' : ''} ${e.heavy ? 'heavy' : ''} ${e.type}`}
             style={{ paddingLeft: 10 + depth * 14 }}
-            onClick={() => (e.type === 'dir' ? toggleDir(e) : openFile(e.rel))}
+            // Safari's engine (macOS) doesn't focus a clicked button, and the Delete key needs focus.
+            onClick={(ev) => (ev.currentTarget.focus(), e.type === 'dir' ? toggleDir(e) : openFile(e.rel))}
             onContextMenu={(ev) => onContext(ev, e)}
+            onKeyDown={(ev) => {
+              if (ev.key === 'Delete' || (ev.key === 'Backspace' && ev.metaKey)) {
+                ev.preventDefault()
+                deleteEntry(e)
+              }
+            }}
             draggable
             onDragStart={(ev) => {
               // Drop onto the Terminal to type this path.

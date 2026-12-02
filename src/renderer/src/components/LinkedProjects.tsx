@@ -3,7 +3,7 @@ import { Icon } from '../icons'
 import type { LinkStatus, ProjectLink } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import { linksOf, pendingFor, refreshLinks, updatePrompt, useLinkStatuses } from '../links'
-import { api, Field, Modal, relTime, uid } from '../ui'
+import { api, confirmed, Field, Modal, relTime, uid } from '../ui'
 import type { ProjectTab } from './ProjectView'
 
 // "Linked projects": an app that uses another project's API. Shows when the
@@ -298,7 +298,7 @@ function LinkForm(props: { ctx: AppCtx; projectId: string; initial: ProjectLink;
             <button
               className="btn danger ghost"
               onClick={async () => {
-                if (!confirm('Remove this link? Nothing in either project changes.')) return
+                if (!(await confirmed('Remove this link? Nothing in either project changes.'))) return
                 setDb(await api.deleteLink(props.initial.id))
                 props.onClose()
               }}

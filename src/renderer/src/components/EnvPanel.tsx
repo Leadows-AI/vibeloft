@@ -3,7 +3,7 @@ import { Icon } from '../icons'
 import type { EnvFile } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import { monaco, monoOptions, setEditorTheme } from '../monaco'
-import { api, Empty } from '../ui'
+import { api, confirmed, Empty } from '../ui'
 
 // Shows the project's .env files. Values are secrets, so they stay masked
 // until you reveal one, and they are never sent to Claude.
@@ -49,7 +49,7 @@ export function EnvPanel({ ctx, projectId }: { ctx: AppCtx; projectId: string })
   }
 
   async function addToGitignore(rel: string): Promise<void> {
-    if (!confirm(`Add "${rel}" to the project's .gitignore so it is never committed?`)) return
+    if (!(await confirmed(`Add "${rel}" to the project's .gitignore so it is never committed?`))) return
     try {
       await api.ignoreInGit(projectId, rel)
       load()

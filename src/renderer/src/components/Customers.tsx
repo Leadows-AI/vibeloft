@@ -4,7 +4,7 @@ import type { Customer } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import { fmtHours, startOfMonth, totalBetween } from '../time'
 import { Icon } from '../icons'
-import { api, Empty, Field, KindBadge, Modal, projectStats, uid } from '../ui'
+import { api, confirmed, Empty, Field, KindBadge, Modal, projectStats, uid } from '../ui'
 
 const ReportModal = lazy(() => import('./ReportModal').then((m) => ({ default: m.ReportModal })))
 
@@ -72,7 +72,7 @@ export function Customers({ ctx }: { ctx: AppCtx }): ReactNode {
                 <button
                   className="btn danger ghost"
                   onClick={async () => {
-                    if (!confirm(`Delete ${editing.name}? Their projects are kept without a customer.`)) return
+                    if (!(await confirmed(`Delete ${editing.name}? Their projects are kept without a customer.`))) return
                     setDb(await api.deleteCustomer(editing.id))
                     setEditing(null)
                   }}

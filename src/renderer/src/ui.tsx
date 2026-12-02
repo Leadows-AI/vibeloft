@@ -4,6 +4,10 @@ import type { Database, Milestone, Project, WorkItem } from '../../shared/types'
 
 export const api = window.vibe
 
+/** Ask OK/Cancel. tauri-plugin-dialog swaps window.confirm for an async native dialog, so a bare `if (!confirm())` never waits. */
+export const confirmed = (message: string): Promise<boolean> =>
+  Promise.resolve(confirm(message) as boolean | Promise<boolean>).then((ok) => ok === true, () => false)
+
 export const uid = (): string => crypto.randomUUID()
 export const nowIso = (): string => new Date().toISOString()
 export const today = (): string => new Date().toISOString().slice(0, 10)
