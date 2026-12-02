@@ -9,6 +9,8 @@ export const CALLS = {
   archiveProject: 'project:archive',
   saveWorkItem: 'work:save',
   deleteWorkItem: 'work:delete',
+  saveAttachment: 'attachment:save',
+  readAttachment: 'attachment:read',
   saveMilestone: 'milestone:save',
   deleteMilestone: 'milestone:delete',
   saveLink: 'link:save',

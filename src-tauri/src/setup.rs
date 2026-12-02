@@ -134,12 +134,24 @@ fn merge_path(current: &str, extra: &[String], sep: char) -> String {
     merged.join(&sep.to_string())
 }
 
+/// The first gh that can attach images to issues and comments (`--attach`).
+const GH_MIN: (u32, u32) = (2, 103);
+
+/// "2.98.0 (2026-06-01)" is older than GH_MIN; anything unreadable is left alone.
+fn gh_outdated(version: &str) -> bool {
+    let mut parts = version.split(|c: char| !c.is_ascii_digit()).filter(|p| !p.is_empty()).map(|p| p.parse::<u32>().unwrap_or(0));
+    match (parts.next(), parts.next()) {
+        (Some(major), Some(minor)) => (major, minor) < GH_MIN,
+        _ => false,
+    }
+}
+
 fn first_line(s: &str) -> String {
     s.split('\n').next().unwrap_or_default().trim().to_string()
 }
 
 // Automated UI checks only: VIBE_SETUP_SIMULATE=claude,login,git,gh,ghlogin pretends
-// those are missing, and "installing" one runs a harmless stand-in instead.
+// those are missing (ghold: gh is too old), and "installing" one runs a harmless stand-in instead.
 static SIMULATED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| {
     Mutex::new(std::env::var("VIBE_SETUP_SIMULATE").unwrap_or_default().split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
 });
@@ -175,7 +187,12 @@ pub fn setup_status() -> Value {
         "claudeSignedIn": sim("login", account["loggedIn"] == true),
         "claudeAccount": account["email"],
         "git": { "installed": sim("git", git_v.ok), "version": version(&git_v, "git version ") },
-        "gh": { "installed": sim("gh", gh_v.ok), "version": version(&gh_v, "gh version ") },
+        "gh": {
+            "installed": sim("gh", gh_v.ok),
+            "version": version(&gh_v, "gh version "),
+            "outdated": SIMULATED.lock().unwrap().contains("ghold") || version(&gh_v, "gh version ").as_str().is_some_and(gh_outdated),
+            "minVersion": format!("{}.{}", GH_MIN.0, GH_MIN.1)
+        },
         "ghSignedIn": sim("ghlogin", gh_auth.is_some_and(|a| a.ok)),
         "ghUser": gh_user,
         "winget": winget,
@@ -188,7 +205,10 @@ pub fn setup_command(step: &str, status: &Value) -> Value {
     let winget = |id: &str| format!("winget install --id {id} -e --source winget --accept-package-agreements --accept-source-agreements");
     let has = |k: &str| status[k] == true;
     let cmd = |command: String, url: &str| json!({ "command": command, "manualUrl": url });
+    let gh_update = status["gh"]["installed"] == true && status["gh"]["outdated"] == true;
     match step {
+        "gh" if gh_update && IS_WIN && has("winget") => cmd(winget("GitHub.cli").replacen("winget install", "winget upgrade", 1), "https://cli.github.com"),
+        "gh" if gh_update && IS_MAC && has("brew") => cmd("brew upgrade gh".into(), "https://cli.github.com"),
         "claude" if IS_WIN => cmd("irm https://claude.ai/install.ps1 | iex".into(), "https://code.claude.com/docs/en/setup"),
         "claude" => cmd("curl -fsSL https://claude.ai/install.sh | bash".into(), "https://code.claude.com/docs/en/setup"),
         "git" if IS_WIN && has("winget") => cmd(winget("Git.Git"), "https://git-scm.com/download/win"),
@@ -228,7 +248,12 @@ fn run_setup_step(step: &str) -> Value {
     if !SIMULATED.lock().unwrap().is_empty() {
         emit(step, &format!("(test) pretending to install {step}…\n"));
         thread::sleep(Duration::from_millis(800));
-        SIMULATED.lock().unwrap().remove(if step == "ghLogin" { "ghlogin" } else { step });
+        let mut simulated = SIMULATED.lock().unwrap();
+        simulated.remove(if step == "ghLogin" { "ghlogin" } else { step });
+        if step == "gh" {
+            simulated.remove("ghold");
+        }
+        drop(simulated);
         emit(step, "\nDone.\n");
         return json!({ "ok": true, "status": setup_status() });
     }
@@ -337,5 +362,11 @@ mod tests {
     fn path_merge_skips_known_folders() {
         let extra = vec![r" C:\Git\cmd ".to_string(), r"c:\tools".into(), "".into()];
         assert_eq!(merge_path(r"C:\Tools;C:\x", &extra, ';'), r"C:\Tools;C:\x;C:\Git\cmd");
+    }
+    #[test]
+    fn gh_versions() {
+        assert!(gh_outdated("2.98.0 (2026-06-01)") && gh_outdated("1.200.0"));
+        assert!(!gh_outdated("2.103.0 (2026-10-21)") && !gh_outdated("2.110.1") && !gh_outdated("3.0.0"));
+        assert!(!gh_outdated("weird"));
     }
 }

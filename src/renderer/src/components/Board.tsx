@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
 import { Icon } from '../icons'
 import type { ChatMode } from '../../../shared/types'
-import { WORK_STATUSES, type WorkItem, type WorkKind, type WorkStatus } from '../../../shared/types'
+import { WORK_STATUSES, type WorkComment, type WorkItem, type WorkKind, type WorkStatus } from '../../../shared/types'
 import type { AppCtx } from '../App'
-import { api, confirmed, Field, Modal, nowIso, uid } from '../ui'
+import { api, confirmed, Field, Modal, nowIso, relTime, uid } from '../ui'
+import { Markdown } from './Markdown'
 import type { AskClaude } from './ProjectView'
 import { loadTeam } from './TeamCard'
 
@@ -105,6 +106,7 @@ export function Board(props: { ctx: AppCtx; projectId: string; ask: AskClaude })
                         {w.githubNumber && <span className="muted small">#{w.githubNumber}</span>}
                         {ms && <span className="muted small"><Icon name="flag" size={12} /> {ms.title}</span>}
                         {w.assignees?.map((a) => <span key={a} className="muted small">@{a}</span>)}
+                        {!!w.comments?.length && <span className="muted small">{w.comments.length} {w.comments.length === 1 ? 'reply' : 'replies'}</span>}
                       </div>
                     </div>
                   )
@@ -152,6 +154,50 @@ function WorkItemForm(props: { ctx: AppCtx; item: WorkItem; onClose: () => void;
       return (list.includes(login) ? list.filter((a) => a !== login) : [...list, login]).join(', ')
     })
 
+  // Replies come from the stored item, so ones a sync pulls in show up while the form is open.
+  const live = db.workItems.find((x) => x.id === w.id)
+  const comments = live?.comments ?? []
+  const [reply, setReply] = useState('')
+  const [replyFiles, setReplyFiles] = useState<string[]>([])
+  const [posting, setPosting] = useState(false)
+  const [imgError, setImgError] = useState('')
+
+  async function addImages(files: File[], to: 'item' | 'reply'): Promise<void> {
+    setImgError('')
+    for (const f of files) {
+      try {
+        const path = await api.saveAttachment(w.id, f.name || 'screenshot.png', await toBase64(f))
+        if (to === 'item') setW((x) => ({ ...x, attachments: [...(x.attachments ?? []), path] }))
+        else setReplyFiles((l) => [...l, path])
+      } catch (e) {
+        setImgError((e as Error).message)
+      }
+    }
+  }
+  const onPaste = (to: 'item' | 'reply') => (e: ClipboardEvent): void => {
+    const files = imageFiles(e.clipboardData.files)
+    if (!files.length) return
+    e.preventDefault()
+    void addImages(files, to)
+  }
+
+  async function postReply(): Promise<void> {
+    if (!reply.trim() && !replyFiles.length) return
+    setPosting(true)
+    try {
+      const author = account || (await api.ghStatus().catch(() => null))?.user || 'you'
+      const c: WorkComment = { id: uid(), author, body: reply.trim(), createdAt: nowIso(), githubUrl: null, attachments: replyFiles }
+      // Only the reply is saved here; the form's other edits wait for Save.
+      const base = live ?? w
+      setDb(await api.saveWorkItem({ ...base, comments: [...(base.comments ?? []), c] }))
+      setW((x) => ({ ...x, comments: [...(x.comments ?? []), c] }))
+      setReply('')
+      setReplyFiles([])
+    } finally {
+      setPosting(false)
+    }
+  }
+
   async function assignMe(): Promise<void> {
     // "Me" is the account this project uses.
     if (account) {
@@ -187,7 +233,18 @@ ${ref()}`
 
 ${ref()}`
 
-  const ref = (): string => `${w.kind === 'bug' ? 'Bug' : 'Feature'}${w.githubNumber ? ` (GitHub #${w.githubNumber})` : ''}: ${w.title}\n\n${w.body}`
+  const ref = (): string => {
+    const replies = comments.map((c) => `@${c.author} (${c.createdAt.slice(0, 10)}): ${c.body}`).join('\n\n')
+    // Images not uploaded yet are local files Claude Code can open; uploaded ones are already links in the text.
+    const images = [...(w.attachments ?? []), ...comments.flatMap((c) => (c.githubUrl ? [] : (c.attachments ?? [])))]
+    return [
+      `${w.kind === 'bug' ? 'Bug' : 'Feature'}${w.githubNumber ? ` (GitHub #${w.githubNumber})` : ''}: ${w.title}\n\n${w.body}`,
+      replies && `Replies:\n\n${replies}`,
+      images.length ? `Screenshots (open these image files):\n${images.join('\n')}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+  }
 
   return (
     <Modal
@@ -291,7 +348,13 @@ ${ref()}`
           {meError && <p className="muted small">{meError}</p>}
         </Field>
         <Field label={w.kind === 'bug' ? 'Steps to reproduce, expected vs actual' : 'Requirement details'}>
-          <textarea className="input mono" rows={10} value={w.body} onChange={(e) => set('body', e.target.value)} />
+          <textarea className="input mono" rows={10} value={w.body} onChange={(e) => set('body', e.target.value)} onPaste={onPaste('item')} />
+          <Thumbs paths={w.attachments ?? []} onRemove={(p) => set('attachments', (w.attachments ?? []).filter((x) => x !== p))} />
+          <div className="attach-row">
+            <AttachButton onFiles={(f) => void addImages(f, 'item')} />
+            <span className="muted small">or paste a screenshot into the text. {w.githubUrl || repo ? 'Images upload to the GitHub issue on the next sync.' : ''}</span>
+          </div>
+          {imgError && <p className="bad-text small">{imgError}</p>}
         </Field>
         {w.githubUrl && (
           <p className="muted small">
@@ -303,7 +366,108 @@ ${ref()}`
           </p>
         )}
       </div>
+      {!isNew && (
+        <section className="replies">
+          <h3 className="field-label">Replies</h3>
+          {comments.length === 0 && <p className="muted small">No replies yet.</p>}
+          {comments.map((c) => (
+            <article key={c.id} className="reply">
+              <div className="reply-head small">
+                <b>@{c.author}</b> <span className="muted">{relTime(c.createdAt)}</span>
+                {!c.githubUrl && repo && <span className="muted"> · not on GitHub yet</span>}
+                {c.githubUrl && (
+                  <button className="link" onClick={() => api.openUrl(c.githubUrl!)} title="Open on GitHub">
+                    <Icon name="external" size={12} />
+                  </button>
+                )}
+              </div>
+              {c.body && <Markdown text={c.body} theme={props.ctx.theme} />}
+              <Thumbs paths={c.githubUrl ? [] : (c.attachments ?? [])} />
+            </article>
+          ))}
+          <textarea
+            className="input"
+            rows={3}
+            placeholder="Write a reply… (paste a screenshot to attach it)"
+            value={reply}
+            onChange={(e) => setReply(e.target.value)}
+            onPaste={onPaste('reply')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void postReply()
+            }}
+          />
+          <Thumbs paths={replyFiles} onRemove={(p) => setReplyFiles((l) => l.filter((x) => x !== p))} />
+          <div className="attach-row">
+            <AttachButton onFiles={(f) => void addImages(f, 'reply')} />
+            <div className="grow" />
+            <button className="btn primary small-btn" disabled={posting || (!reply.trim() && !replyFiles.length)} onClick={() => void postReply()}>
+              {posting ? 'Saving…' : 'Reply'}
+            </button>
+          </div>
+        </section>
+      )}
     </Modal>
+  )
+}
+
+const imageFiles = (list: FileList | null): File[] => [...(list ?? [])].filter((f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type))
+
+const toBase64 = (f: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''))
+    r.onerror = () => reject(r.error)
+    r.readAsDataURL(f)
+  })
+
+function AttachButton(props: { onFiles: (files: File[]) => void }): ReactNode {
+  return (
+    <label className="btn small-btn">
+      <Icon name="plus" size={14} /> Image
+      <input
+        type="file"
+        hidden
+        multiple
+        accept="image/png,image/jpeg,image/gif,image/webp"
+        onChange={(e) => {
+          props.onFiles(imageFiles(e.target.files))
+          e.target.value = ''
+        }}
+      />
+    </label>
+  )
+}
+
+/** Local images waiting to upload. */
+function Thumbs(props: { paths: string[]; onRemove?: (path: string) => void }): ReactNode {
+  if (!props.paths.length) return null
+  return (
+    <div className="thumbs">
+      {props.paths.map((p) => (
+        <Thumb key={p} path={p} onRemove={props.onRemove} />
+      ))}
+    </div>
+  )
+}
+
+function Thumb(props: { path: string; onRemove?: (path: string) => void }): ReactNode {
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => {
+    api.readAttachment(props.path).then(setSrc, () => setSrc(null))
+  }, [props.path])
+  return (
+    <div className="thumb">
+      {src ? (
+        <img src={src} alt="Attached screenshot" />
+      ) : (
+        <span className="muted small">Image</span>
+      )}
+      {props.onRemove && (
+        <button className="thumb-x" aria-label="Remove image" onClick={() => props.onRemove!(props.path)}>
+          <Icon name="close" size={12} />
+        </button>
+      )}
+    </div>
   )
 }
 

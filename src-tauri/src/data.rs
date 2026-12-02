@@ -1,11 +1,15 @@
 // The database handlers (customers, projects,
 // work items, milestones, time tracking, settings).
 use crate::{
-    app_shell, claude_usage, store, terminals,
+    app_shell, claude_usage, files, store, terminals,
     util::{now, uid, upsert, Args, Res},
 };
+use base64::Engine;
 use serde_json::{json, Value};
-use std::path::Path;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 pub fn handle(ch: &str, a: &Args) -> Option<Res> {
     Some(match ch {
@@ -28,8 +32,11 @@ pub fn handle(ch: &str, a: &Args) -> Option<Res> {
         "work:save" => save_work(a.v(0)),
         "work:delete" => {
             let id = a.s(0);
+            remove_attachments(&id);
             Ok(store::mutate(|db| retain(&mut db["workItems"], |w| w["id"] != id.as_str())))
         }
+        "attachment:save" => save_attachment(&a.s(0), &a.s(1), &a.s(2)),
+        "attachment:read" => read_attachment(&a.s(0)),
         "milestone:save" => {
             let mut m = a.v(0);
             if !m.is_object() {
@@ -114,6 +121,9 @@ fn delete_project(id: &str, trash_folder: bool) -> Res {
         trash::delete(folder).map_err(|e| e.to_string())?;
     }
     claude_usage::forget_usage(id);
+    for w in db["workItems"].as_array().into_iter().flatten().filter(|w| w["projectId"] == id) {
+        remove_attachments(w["id"].as_str().unwrap_or_default());
+    }
     Ok(store::mutate(|db| {
         retain(&mut db["projects"], |p| p["id"] != id);
         retain(&mut db["workItems"], |w| w["projectId"] != id);
@@ -169,7 +179,107 @@ fn save_work(mut w: Value) -> Res {
                 w[k] = before[k].clone();
             }
         }
+        // Replies the form doesn't know about yet (pulled or posted by a sync while it was open) stay.
+        if before["comments"].is_array() || w["comments"].is_array() {
+            w["comments"] = json!(merge_comments(&list(&before["comments"]), &list(&w["comments"])));
+        }
+        // Images already uploaded (their file is gone) aren't pending any more.
+        if let Some(a) = w["attachments"].as_array_mut() {
+            a.retain(|p| p.as_str().is_some_and(|p| Path::new(p).is_file()));
+        }
         w["updatedAt"] = json!(now());
         upsert(&mut db["workItems"], w);
     }))
+}
+
+fn list(v: &Value) -> Vec<Value> {
+    v.as_array().cloned().unwrap_or_default()
+}
+
+/// `base` plus the comments of `extra` it doesn't have yet. A comment matches by id, by the
+/// local id it was posted from (`localId`), or by its GitHub URL, so a posted reply never
+/// comes back as a second, unposted copy.
+pub fn merge_comments(base: &[Value], extra: &[Value]) -> Vec<Value> {
+    let mut out = base.to_vec();
+    for c in extra {
+        let known = out.iter().any(|b| {
+            b["id"] == c["id"] || (b["localId"].is_string() && b["localId"] == c["id"]) || (c["githubUrl"].is_string() && b["githubUrl"] == c["githubUrl"])
+        });
+        if !known {
+            out.push(c.clone());
+        }
+    }
+    out
+}
+
+// ---------- images attached to bugs, features and replies ----------
+
+fn attachments_root() -> PathBuf {
+    store::user_data_dir().join("attachments")
+}
+
+/// Ids are UUIDs; anything else could reach outside the attachments folder.
+fn attachment_dir(item_id: &str) -> Result<PathBuf, String> {
+    if item_id.is_empty() || !item_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("Invalid item.".into());
+    }
+    Ok(attachments_root().join(item_id))
+}
+
+fn remove_attachments(item_id: &str) {
+    if let Ok(dir) = attachment_dir(item_id) {
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
+/// Save a pasted or picked image (base64) for an item; returns its full path.
+fn save_attachment(item_id: &str, file_name: &str, b64: &str) -> Res {
+    let ext = Path::new(file_name).extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase();
+    let name = format!("{}.{ext}", uid());
+    if !matches!(files::image_type(Path::new(&name)), Some("image/png" | "image/jpeg" | "image/gif" | "image/webp")) {
+        return Err("Attach a PNG, JPEG, GIF or WebP image.".into());
+    }
+    let data = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| "The image could not be read.".to_string())?;
+    if data.len() as u64 > files::MAX_IMAGE {
+        return Err("Images can be up to 8 MB.".into());
+    }
+    let dir = attachment_dir(item_id)?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(name);
+    fs::write(&path, data).map_err(|e| e.to_string())?;
+    Ok(json!(path.to_string_lossy()))
+}
+
+/// An attachment as a data URL; only files inside the attachments folder.
+fn read_attachment(path: &str) -> Res {
+    let full = fs::canonicalize(path).map_err(|_| "This image is no longer there.".to_string())?;
+    let root = fs::canonicalize(attachments_root()).map_err(|e| e.to_string())?;
+    let mime = files::image_type(&full).filter(|_| full.starts_with(&root)).ok_or("Not an attachment.")?;
+    Ok(json!(files::data_url(&full, mime)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn comment_merge_keeps_each_reply_once() {
+        let posted = json!({ "id": "https://gh/1", "localId": "a", "githubUrl": "https://gh/1", "body": "hi ![](img)" });
+        let remote = json!({ "id": "https://gh/2", "githubUrl": "https://gh/2", "body": "from GitHub" });
+        let stale = json!({ "id": "a", "githubUrl": null, "body": "hi" });
+        let fresh = json!({ "id": "b", "githubUrl": null, "body": "new" });
+        let ids = |v: Vec<Value>| v.iter().map(|c| c["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        // A form opened before the sync still has "a" unposted: it must not come back.
+        assert_eq!(ids(merge_comments(&[posted.clone(), remote.clone()], &[stale.clone(), fresh.clone()])), ["https://gh/1", "https://gh/2", "b"]);
+        // The same GitHub comment under another id is one comment.
+        let again = json!({ "id": "x", "githubUrl": "https://gh/2" });
+        assert_eq!(ids(merge_comments(&[remote], &[again])), ["https://gh/2"]);
+        assert_eq!(ids(merge_comments(&[], &[stale, fresh])), ["a", "b"]);
+    }
+
+    #[test]
+    fn attachment_ids_stay_inside() {
+        assert!(attachment_dir("1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed").is_ok());
+        assert!(attachment_dir("../x").is_err() && attachment_dir("").is_err() && attachment_dir(r"a\b").is_err());
+    }
 }

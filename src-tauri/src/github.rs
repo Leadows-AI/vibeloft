@@ -197,6 +197,146 @@ fn gh<S: AsRef<str>>(args: &[S]) -> Result<String, String> {
     }
 }
 
+/// Like `gh`, but keeps stdout when gh fails: with `--attach`, a partly failed upload still
+/// creates the comment or edits the issue and prints its URL. Returns (stdout, error).
+fn gh_keep_output(args: &[String]) -> (String, Option<String>) {
+    let (program, mut all) = match std::env::var("VIBE_FAKE_GH") {
+        Ok(fake) if !fake.is_empty() => ("node".to_string(), vec![fake]),
+        _ => ("gh".to_string(), vec![]),
+    };
+    all.extend(args.iter().cloned());
+    let env = GH_ENV.with(|e| e.borrow().clone());
+    let out = crate::util::command(&program).args(&all).envs(env).stdin(std::process::Stdio::null()).output();
+    match out {
+        Err(e) => (String::new(), Some(format!("{program}: {e}"))),
+        Ok(o) => {
+            let stdout = String::from_utf8_lossy(&o.stdout).into_owned();
+            let err = (!o.status.success()).then(|| attach_error(String::from_utf8_lossy(&o.stderr).trim()));
+            (stdout, err)
+        }
+    }
+}
+
+/// An older gh has no `--attach`: say what to do about it.
+fn attach_error(e: &str) -> String {
+    if e.contains("unknown flag: --attach") {
+        "images need a newer GitHub CLI. Update it in Settings › Setup.".into()
+    } else if e.is_empty() {
+        "gh failed.".into()
+    } else {
+        e.into()
+    }
+}
+
+/// Images and replies: upload what's pending, then read the issue's body and comments back.
+/// Runs after the item sync, so every item that should have an issue has its number.
+fn sync_comments(project_id: &str, repo: &str, issues: &[Value], synced_before: &HashMap<String, String>, result: &mut Value) {
+    // ponytail: items from before replies existed each need one `gh issue view`; 25 per sync spreads that out.
+    let mut backfill = 25;
+    let items: Vec<Value> = store::load()["workItems"].as_array().into_iter().flatten().filter(|w| w["projectId"] == project_id).cloned().collect();
+    for item in items {
+        let Some(num) = item["githubNumber"].as_u64() else { continue };
+        let Some(issue) = issues.iter().find(|i| i["number"] == num) else { continue };
+        let pending_files: Vec<String> = item["attachments"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_string)).collect();
+        let pending: Vec<Value> = item["comments"].as_array().into_iter().flatten().filter(|c| c["githubUrl"].is_null()).cloned().collect();
+        // New and just-imported items have no earlier sync; they count as `missing` (capped) instead.
+        let changed_remote = synced_before.get(s(&item, "id")).filter(|t| !t.is_empty()).is_some_and(|t| s(issue, "updatedAt") > t.as_str());
+        let missing = !item["comments"].is_array();
+        if pending_files.is_empty() && pending.is_empty() && !changed_remote && !missing {
+            continue;
+        }
+        if missing && pending_files.is_empty() && pending.is_empty() && !changed_remote {
+            if backfill == 0 {
+                continue;
+            }
+            backfill -= 1;
+        }
+        let n = num.to_string();
+        let mut errors: Vec<String> = vec![];
+        let mut uploaded: Vec<String> = vec![];
+        let mut attached = false;
+
+        if !pending_files.is_empty() {
+            let mut args: Vec<String> = ["issue", "edit", &n, "-R", repo].map(String::from).to_vec();
+            for p in &pending_files {
+                args.extend(["--attach".into(), p.clone()]);
+            }
+            let (out, err) = gh_keep_output(&args);
+            if out.contains("https://") {
+                uploaded.extend(pending_files.iter().cloned());
+                attached = true;
+            }
+            errors.extend(err);
+        }
+
+        // Posted reply: local id -> its GitHub URL.
+        let mut posted: HashMap<String, String> = HashMap::new();
+        for c in &pending {
+            let files: Vec<String> = c["attachments"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_string)).collect();
+            let body_file = std::env::temp_dir().join(format!("vibeloft-reply-{}.md", uid()));
+            if let Err(e) = std::fs::write(&body_file, s(c, "body")) {
+                errors.push(e.to_string());
+                continue;
+            }
+            let mut args: Vec<String> = ["issue", "comment", &n, "-R", repo, "--body-file"].map(String::from).to_vec();
+            args.push(body_file.to_string_lossy().into_owned());
+            for p in &files {
+                args.extend(["--attach".into(), p.clone()]);
+            }
+            let (out, err) = gh_keep_output(&args);
+            let _ = std::fs::remove_file(&body_file);
+            // A comment that was created counts as posted even if an image failed: posting again would duplicate it.
+            if let Some(url) = out.split_whitespace().find(|w| w.starts_with("https://")) {
+                posted.insert(s(c, "id").to_string(), url.to_string());
+                uploaded.extend(files);
+                bump(result, "updated");
+            }
+            errors.extend(err);
+        }
+
+        let view = gh(&["issue", "view", &n, "-R", repo, "--json", "body,comments,updatedAt"]).and_then(|t| parse(&t));
+        match view {
+            Err(e) => errors.push(e),
+            Ok(v) => {
+                let remote: Vec<Value> = v["comments"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|c| {
+                        let url = s(c, "url");
+                        let local_id = posted.iter().find(|(_, u)| u.as_str() == url).map(|(id, _)| id.clone());
+                        json!({ "id": url, "localId": local_id, "author": c["author"]["login"].as_str().unwrap_or("ghost"), "body": s(c, "body"), "createdAt": c["createdAt"], "githubUrl": url })
+                    })
+                    .collect();
+                // Our own upload bumps the issue's updatedAt; take the later time so it doesn't look like a remote edit.
+                let stamp = std::cmp::max(now(), s(&v, "updatedAt").to_string());
+                store::mutate(|db| {
+                    let Some(w) = db["workItems"].as_array_mut().and_then(|l| l.iter_mut().find(|w| w["id"] == item["id"])) else { return };
+                    // Replies added while this ran are kept; posted ones are now GitHub's copy.
+                    let local_new: Vec<Value> = w["comments"].as_array().into_iter().flatten().filter(|c| c["githubUrl"].is_null()).cloned().collect();
+                    w["comments"] = json!(crate::data::merge_comments(&remote, &local_new));
+                    if let Some(a) = w["attachments"].as_array_mut() {
+                        a.retain(|p| !uploaded.iter().any(|u| p == u.as_str()));
+                    }
+                    // The issue body now ends with the uploaded images (unless the item was edited meanwhile).
+                    if attached && w["updatedAt"] == item["updatedAt"] {
+                        w["body"] = json!(s(&v, "body"));
+                        w["syncedAt"] = json!(stamp);
+                        w["updatedAt"] = json!(stamp);
+                    }
+                });
+            }
+        }
+        // Uploaded copies live on GitHub now.
+        for p in &uploaded {
+            let _ = std::fs::remove_file(p);
+        }
+        for e in errors {
+            err_push(result, format!("{}: {e}", s(&item, "title")));
+        }
+    }
+}
+
 /// GitHub stores due dates as timestamps; noon UTC keeps the same calendar day everywhere.
 fn gh_state(m: &Value) -> &'static str {
     if m["status"] == "delivered" { "closed" } else { "open" }
@@ -656,6 +796,8 @@ fn sync_issues(project_id: &str) -> Res {
             p["lastSyncedAt"] = json!(stamp);
         }
     });
+    let synced_before: HashMap<String, String> = items.iter().map(|w| (s(w, "id").to_string(), s(w, "syncedAt").to_string())).collect();
+    sync_comments(project_id, &repo, &issues, &synced_before, &mut result);
     Ok(result)
 }
 
