@@ -37,6 +37,12 @@ function repoSlug(text: string): string | null {
   return m ? `${m[1]}/${m[2]}` : null
 }
 
+/** A figma.com design, file, prototype or board link (null: not one). */
+export function figmaLink(text: string | null | undefined): string | null {
+  const t = text?.trim() ?? ''
+  return /^https:\/\/(www\.)?figma\.com\/(design|file|proto|board|make|slides)\//i.test(t) ? t : null
+}
+
 const cleanError = (e: unknown): string => String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 export function ProjectForm(props: {
@@ -137,6 +143,7 @@ export function ProjectForm(props: {
         ...p,
         name,
         repo: repoSlug(p.repo ?? '') ?? (p.repo?.trim() || null),
+        figmaUrl: p.figmaUrl?.trim() || null,
         techStack: stackText.split(',').map((s) => s.trim()).filter(Boolean)
       }
       if (!editing && source === 'github' && picked) {
@@ -246,6 +253,19 @@ export function ProjectForm(props: {
         <input className="input" value={p.repo ?? ''} placeholder="acme/shop-app" onChange={(e) => set('repo', e.target.value || null)} />
       </Field>
       {accountField('Sync, team, push, pull and this project’s terminals use this account. Add accounts in Settings › Setup › GitHub.')}
+      <Field
+        label="Figma design"
+        hint="A figma.com link to the file or a frame. Claude Code reads it through the Figma connector: sign in once with /mcp in the Terminal tab."
+      >
+        <input
+          className="input"
+          type="url"
+          value={p.figmaUrl ?? ''}
+          placeholder="https://www.figma.com/design/…"
+          onChange={(e) => set('figmaUrl', e.target.value || null)}
+        />
+        {p.figmaUrl?.trim() && !figmaLink(p.figmaUrl) && <span className="small warn-text">That doesn’t look like a figma.com link.</span>}
+      </Field>
       <Field label="Tech stack" hint="Comma separated">
         <input className="input" value={stackText} onChange={(e) => setStackText(e.target.value)} />
       </Field>
