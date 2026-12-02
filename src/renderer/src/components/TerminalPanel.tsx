@@ -29,7 +29,7 @@ import {
   openSessionIds
 } from '../termStore'
 import { claudeCommand, CONTINUED, conversationToContinue, linkedFolders, type ClaudeStart } from '../claudeStart'
-import { api } from '../ui'
+import { api, confirmed } from '../ui'
 import type { ProjectTab } from './ProjectView'
 import { LinkBanner } from './LinkedProjects'
 import { addDirFlags } from '../links'
@@ -222,9 +222,9 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
       .join('\n')
     const more = changes.length > 8 ? `\n  …and ${changes.length - 8} more` : ''
     if (
-      !confirm(
+      !(await confirmed(
         `Put ${changes.length} file${changes.length === 1 ? '' : 's'} back the way they were ${cp.label.startsWith('Before') ? cp.label.charAt(0).toLowerCase() + cp.label.slice(1) : `at "${cp.label}"`}?\n\n${names}${more}\n\nThe current files are saved as a checkpoint first, so you can undo this too. Files ignored by git (like .env and node_modules) aren't touched.`
-      )
+      ))
     )
       return false
     try {
@@ -390,7 +390,10 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
                   aria-label={`Close ${t.title}`}
                   onClick={(e) => {
                     e.stopPropagation()
-                    if (t.exited || confirm(`Close "${t.title}"? Anything running in it will be stopped.`)) closeTerminal(t.id)
+                    if (t.exited) closeTerminal(t.id)
+                    else void confirmed(`Close "${t.title}"? Anything running in it will be stopped.`).then((ok) => {
+                        if (ok) void closeTerminal(t.id)
+                      })
                   }}
                 >
                   <Icon name="close" size={13} />

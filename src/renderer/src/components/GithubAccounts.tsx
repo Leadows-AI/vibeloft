@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GhAccount } from '../../../shared/types'
 import { Icon } from '../icons'
-import { api, Field } from '../ui'
+import { api, confirmed, Field } from '../ui'
 
 // Several GitHub accounts. They live in the GitHub CLI (each `gh auth login`
 // adds one); the active one is the default, and a project can pick another
@@ -136,8 +136,8 @@ export function GithubAccountsCard(props: { onChange?: () => void }): ReactNode 
     }, () => {})
   }
 
-  const signOut = (login: string): void => {
-    if (!confirm(`Sign ${login} out of the GitHub CLI on this computer? Projects set to use ${login} stop syncing until you add it again.`)) return
+  const signOut = async (login: string): Promise<void> => {
+    if (!(await confirmed(`Sign ${login} out of the GitHub CLI on this computer? Projects set to use ${login} stop syncing until you add it again.`))) return
     void act(`out:${login}`, () => api.ghLogoutAccount(login))
   }
 

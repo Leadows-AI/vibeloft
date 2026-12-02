@@ -4,7 +4,7 @@ import type { GitCommit, GitFileChange, GitStatus } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import { monaco, monoOptions, setEditorTheme } from '../monaco'
 import { markDone } from '../help/progress'
-import { api, relTime } from '../ui'
+import { api, confirmed, relTime } from '../ui'
 import { requestOpen } from '../filesBridge'
 import type { ProjectTab } from './ProjectView'
 import { RepoPicker, onRepoPicked } from './RepoPicker'
@@ -221,7 +221,7 @@ export function GitPanel(props: { ctx: AppCtx; projectId: string; goTab: (t: Pro
     if (!message.trim()) return setNotice({ tone: 'warn', text: 'Write a commit message first (or let Claude write one).' })
     if (staged.length === 0) {
       if (changes.length === 0) return
-      if (!confirm(`Nothing is staged. Stage all ${changes.length} changed file${changes.length === 1 ? '' : 's'} and commit them?`)) return
+      if (!(await confirmed(`Nothing is staged. Stage all ${changes.length} changed file${changes.length === 1 ? '' : 's'} and commit them?`))) return
       if (!(await act('stage', () => api.gitStageAll(projectId)))) return
     }
     const ok = await act('commit', () => api.gitCommit(projectId, message.trim()), 'Committed.')
@@ -234,7 +234,7 @@ export function GitPanel(props: { ctx: AppCtx; projectId: string; goTab: (t: Pro
 
   async function writeMessage(): Promise<void> {
     if (staged.length === 0 && changes.length > 0) {
-      if (!confirm('Claude describes staged changes. Stage all changes now?')) return
+      if (!(await confirmed('Claude describes staged changes. Stage all changes now?'))) return
       await api.gitStageAll(projectId)
       await refresh()
     }
@@ -250,23 +250,27 @@ export function GitPanel(props: { ctx: AppCtx; projectId: string; goTab: (t: Pro
   }
 
   async function discard(f: GitFileChange): Promise<void> {
-    const what = f.untracked ? `Delete the new file "${f.path}"?` : `Discard your changes to "${f.path}"? This can't be undone.`
-    if (!confirm(what)) return
+    const what = f.untracked
+      ? `Delete the new file "${f.path}"?`
+      : f.worktree === 'D'
+        ? `Restore the deleted file "${f.path}" from the last commit?`
+        : `Discard your changes to "${f.path}"? This can't be undone.`
+    if (!(await confirmed(what))) return
     if (selected?.path === f.path) setSelected(null)
     await act('discard', () => api.gitDiscard(projectId, [f.path]))
   }
 
   async function switchBranch(value: string): Promise<void> {
     if (value === '__new') return setNewBranch('') // shows the inline name field
-    if (st?.files.length && !confirm('You have uncommitted changes. Git will carry them over to the other branch if it can. Switch anyway?')) return
+    if (st?.files.length && !(await confirmed('You have uncommitted changes. Git will carry them over to the other branch if it can. Switch anyway?'))) return
     await act('switch', () => api.gitSwitch(projectId, value, false), `Switched to ${value}.`)
   }
 
   async function merge(): Promise<void> {
     if (!mi?.current || !mi.defaultBranch) return
-    if (!confirm(`Merge ${mi.current} into ${mi.defaultBranch}?
+    if (!(await confirmed(`Merge ${mi.current} into ${mi.defaultBranch}?
 
-Vibeloft switches to ${mi.defaultBranch}, brings it up to date, and merges your branch. If the two changed the same lines, nothing is changed and you stay on ${mi.current}.`)) return
+Vibeloft switches to ${mi.defaultBranch}, brings it up to date, and merges your branch. If the two changed the same lines, nothing is changed and you stay on ${mi.current}.`))) return
     await act('merge', () => api.gitMergeIntoDefault(projectId), 'Merged.')
   }
 
@@ -378,7 +382,7 @@ Vibeloft switches to ${mi.defaultBranch}, brings it up to date, and merges your 
         </span>
         <span className="git-actions" onClick={(e) => e.stopPropagation()}>
           {!isStaged && (
-            <button className="icon-btn" title={f.untracked ? 'Delete new file' : 'Discard changes'} onClick={() => discard(f)}>
+            <button className="icon-btn" title={f.untracked ? 'Delete new file' : f.worktree === 'D' ? 'Restore deleted file' : 'Discard changes'} onClick={() => discard(f)}>
               <Icon name="undo" size={14} />
             </button>
           )}

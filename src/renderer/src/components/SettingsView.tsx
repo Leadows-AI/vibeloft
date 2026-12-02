@@ -4,7 +4,7 @@ import { Icon, type IconName } from '../icons'
 import mark from '../assets/vibeloft-mark.svg'
 import type { ClaudeAccount, GoogleFontInfo, SetupStatus } from '../../../shared/types'
 import type { AppCtx } from '../App'
-import { api, Field } from '../ui'
+import { api, confirmed, Field } from '../ui'
 import { themeIconUrl } from '../fileIcons'
 import { contrastRatio, resolveColors, TERM_DEFAULTS, UI_DEFAULTS, UI_SCALE_DEFAULT, type ColorDefaults } from '../fonts'
 import { remember, remembered } from '../prefs'
@@ -524,7 +524,7 @@ function ClaudeAccountCard(props: { onChange?: (a: ClaudeAccount) => void }): Re
     }
   }
   const logout = async (): Promise<void> => {
-    if (!confirm('Sign out of Claude Code on this computer? Claude Code terminals and Vibeloft’s Claude features will stop working until you sign in again.')) return
+    if (!(await confirmed('Sign out of Claude Code on this computer? Claude Code terminals and Vibeloft’s Claude features will stop working until you sign in again.'))) return
     setBusy('logout')
     try {
       setAcct(await api.accountLogout())

@@ -3,7 +3,7 @@ import { Icon } from '../icons'
 import type { ChatMode } from '../../../shared/types'
 import { WORK_STATUSES, type WorkItem, type WorkKind, type WorkStatus } from '../../../shared/types'
 import type { AppCtx } from '../App'
-import { api, Field, Modal, nowIso, uid } from '../ui'
+import { api, confirmed, Field, Modal, nowIso, uid } from '../ui'
 import type { AskClaude } from './ProjectView'
 import { loadTeam } from './TeamCard'
 
@@ -200,7 +200,7 @@ ${ref()}`
             <button
               className="btn danger ghost"
               onClick={async () => {
-                if (!confirm('Delete this item? Its GitHub issue (if any) stays open on GitHub.')) return
+                if (!(await confirmed('Delete this item? Its GitHub issue (if any) stays open on GitHub.'))) return
                 setDb(await api.deleteWorkItem(w.id))
                 props.onClose()
               }}
