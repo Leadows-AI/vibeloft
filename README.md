@@ -4,13 +4,15 @@
 
 Vibeloft is a desktop workspace for Claude Code projects. It keeps all your projects (web and React Native) in one place, grouped by client: architecture, features, bugs, delivery dates, and real terminals running the Claude Code CLI inside each repo.
 
-Built with Tauri (Rust) and React + TypeScript. Windows today; macOS is not packaged yet.
+Built with Tauri (Rust) and React + TypeScript. Runs on Windows and macOS.
 
 ## Install
 
-Download `Vibeloft-Setup-<version>.exe` (installs and updates itself) or `Vibeloft-Portable-<version>.exe` (runs without installing, doesn't update) from [Releases](https://github.com/Leadows-AI/vibeloft/releases).
+**Windows:** download `Vibeloft-Setup-<version>.exe` (installs and updates itself) or `Vibeloft-Portable-<version>.exe` (runs without installing, doesn't update) from [Releases](https://github.com/Leadows-AI/vibeloft/releases).
 
 The builds are not code-signed yet, so Windows SmartScreen shows "Windows protected your PC" on first launch: click **More info → Run anyway**.
+
+**macOS** (Apple Silicon and Intel): download `Vibeloft-<version>-universal.dmg` from the same page and drag Vibeloft to Applications. The app is not notarized by Apple yet, so macOS blocks the first launch: open **System Settings → Privacy & Security** and click **Open Anyway**.
 
 You also need:
 
@@ -62,7 +64,7 @@ Closing the app with unsaved editor changes or running terminals asks first (Sav
 
 ## Data
 
-Stored in one JSON file in the app-data folder (`%APPDATA%/Vibeloft/studio.json` on Windows). Back it up by copying that file.
+Stored in one JSON file in the app-data folder (`%APPDATA%/Vibeloft/studio.json` on Windows, `~/Library/Application Support/Vibeloft/studio.json` on macOS). Back it up by copying that file.
 
 ## Layout
 

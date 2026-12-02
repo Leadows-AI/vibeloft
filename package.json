@@ -5,8 +5,7 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build -c \"{\\\"bundle\\\":{\\\"createUpdaterArtifacts\\\":false}}\"",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "release": "node scripts/release.mjs"
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "author": "Leadows Technologies",
   "license": "Apache-2.0",

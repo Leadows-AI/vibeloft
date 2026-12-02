@@ -1,8 +1,9 @@
 name: Release
 
-# Publishes the version in package.json from main: Actions › Release › Run workflow.
-# The "release" environment holds the updater signing key and needs an approval
-# before the job starts. Raise the version in a pull request first.
+# Publishes the version in package.json from main: Actions > Release > Run workflow.
+# Windows and macOS build side by side; the release is created only when both
+# succeed. The "release" environment holds the updater signing key and needs an
+# approval before the builds start. Raise the version in a pull request first.
 on:
   workflow_dispatch:
     inputs:
@@ -18,11 +19,46 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build, sign and publish
+  build:
+    name: Build and sign (${{ matrix.os }})
     if: github.ref == 'refs/heads/main'
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+          - os: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
     environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags, to check the version isn't released yet
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: node scripts/release.mjs build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.os }}
+          path: dist/release
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,14 +66,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
         with:
-          workspaces: src-tauri
-      - run: npm ci
-      - run: node scripts/release.mjs
+          path: dist/release
+          merge-multiple: true
+      - run: node scripts/release.mjs publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           NOTES: ${{ inputs.notes }}

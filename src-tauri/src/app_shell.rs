@@ -9,7 +9,10 @@ use std::{
     },
     thread,
 };
-use tauri::{Manager, Theme, UserAttentionType, Window, WindowEvent};
+use tauri::{
+    menu::{Menu, MenuItem, MenuItemKind},
+    AppHandle, Manager, Theme, UserAttentionType, Window, WindowEvent,
+};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult};
 
@@ -82,6 +85,26 @@ pub fn apply_theme(theme: &str) {
 }
 
 // ---------- don't lose work when the window closes ----------
+/// macOS's own Quit (Cmd+Q) ends the app without closing the window, skipping the
+/// guard below. Replace it with one that closes the window.
+// shortcut: Quit from the Dock menu still skips the guard; handle it when Tauri can intercept that.
+pub fn guard_quit(app: &AppHandle) -> tauri::Result<()> {
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(first)) = menu.items()?.first() {
+        first.remove_at(first.items()?.len() - 1)?;
+        first.append(&MenuItem::with_id(app, "quit", "Quit Vibeloft", true, Some("Cmd+Q"))?)?;
+    }
+    app.set_menu(menu)?;
+    app.on_menu_event(|app, e| {
+        if e.id() == "quit" {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.close();
+            }
+        }
+    });
+    Ok(())
+}
+
 static DIRTY: AtomicUsize = AtomicUsize::new(0);
 static ALLOW_CLOSE: AtomicBool = AtomicBool::new(false);
 /// Waits for the UI's answer to "app:saveAll".

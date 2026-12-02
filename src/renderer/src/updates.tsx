@@ -146,7 +146,7 @@ export function UpdatesCard(props: { auto: boolean; setAuto: (on: boolean) => vo
           </span>
           <input type="checkbox" role="switch" className="switch" checked={props.auto} onChange={(e) => props.setAuto(e.target.checked)} />
         </label>
-        <p className="muted small update-portable">The portable copy doesn’t update itself. Use the installer to get updates.</p>
+        {api.platform === 'win32' && <p className="muted small update-portable">The portable copy doesn’t update itself. Use the installer to get updates.</p>}
       </section>
     </>
   )
