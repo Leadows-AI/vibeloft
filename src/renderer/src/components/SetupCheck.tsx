@@ -197,16 +197,7 @@ export function SetupCheck(props: { onAddProject?: () => void; onChange?: (s: Se
           Enter this code on the GitHub page that opened: <b>{ghCode}</b>
         </div>
       )}
-      {busy === 'claudeLogin' && (
-        <div className="setup-code">
-          Finish signing in to Claude in your browser. This updates by itself.{' '}
-          {link && (
-            <button className="link" onClick={() => api.openUrl(link)}>
-              Open the sign-in page
-            </button>
-          )}
-        </div>
-      )}
+      {busy === 'claudeLogin' && <ClaudeLoginPanel link={link} />}
       {error && <div className="notice bad small">{error}</div>}
       {log && log.text.trim() && (
         <pre className="setup-log" ref={logBox}>
@@ -237,6 +228,56 @@ export function SetupCheck(props: { onAddProject?: () => void; onChange?: (s: Se
           </button>
         )}
       </div>
+    </div>
+  )
+}
+
+/**
+ * While `claude auth login` runs: finish in the browser, and paste back the code
+ * the browser shows when it can't hand the sign-in back by itself (Settings and the setup check).
+ */
+export function ClaudeLoginPanel({ link }: { link?: string }): ReactNode {
+  const [code, setCode] = useState('')
+  const [sent, setSent] = useState(false)
+  const submit = (): void => {
+    if (!code.trim()) return
+    api.accountLoginCode(code)
+    setCode('')
+    setSent(true)
+  }
+  return (
+    <div className="account-login">
+      <p>
+        <b>Finish signing in in your browser.</b> <span className="muted">This updates by itself when you’re done.</span>
+      </p>
+      {link && (
+        <p className="small">
+          Browser didn’t open?{' '}
+          <button className="link" onClick={() => api.openUrl(link)}>
+            Open the sign-in page
+          </button>
+        </p>
+      )}
+      <div className="row gap-s">
+        <input
+          className="input"
+          placeholder="If the browser shows a code, paste it here"
+          aria-label="Sign-in code from the browser"
+          value={code}
+          onChange={(e) => {
+            setCode(e.target.value)
+            setSent(false)
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && submit()}
+        />
+        <button className="btn" disabled={!code.trim()} onClick={submit}>
+          Submit code
+        </button>
+        <button className="btn ghost" onClick={() => api.accountLoginCancel()}>
+          Cancel
+        </button>
+      </div>
+      {sent && <p className="muted small account-login-sent">Code sent. Signing in…</p>}
     </div>
   )
 }

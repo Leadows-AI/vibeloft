@@ -10,7 +10,7 @@ import { contrastRatio, resolveColors, TERM_DEFAULTS, UI_DEFAULTS, UI_SCALE_DEFA
 import { remember, remembered } from '../prefs'
 import { UpdatesCard, useUpdateStatus } from '../updates'
 import { GithubAccountsCard } from './GithubAccounts'
-import { SetupCheck, setupReady } from './SetupCheck'
+import { ClaudeLoginPanel, SetupCheck, setupReady } from './SetupCheck'
 
 const MODELS = [
   { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (recommended)' },
@@ -504,7 +504,6 @@ function ClaudeAccountCard(props: { onChange?: (a: ClaudeAccount) => void }): Re
   }, [acct])
   const [busy, setBusy] = useState<'login' | 'logout' | null>(null)
   const [output, setOutput] = useState('')
-  const [code, setCode] = useState('')
 
   const refresh = (): void => {
     setAcct(null)
@@ -516,7 +515,6 @@ function ClaudeAccountCard(props: { onChange?: (a: ClaudeAccount) => void }): Re
   const login = async (method: 'claudeai' | 'console'): Promise<void> => {
     setBusy('login')
     setOutput('')
-    setCode('')
     try {
       setAcct(await api.accountLogin(method))
     } finally {
@@ -576,38 +574,7 @@ function ClaudeAccountCard(props: { onChange?: (a: ClaudeAccount) => void }): Re
       {acct?.installed && !acct.loggedIn && !busy && <p className="bad-text">Not signed in. Claude Code terminals and Vibeloft’s Claude features need you to sign in.</p>}
       {acct?.error && acct.installed && <p className="muted small">{acct.error}</p>}
 
-      {busy === 'login' && (
-        <div className="account-login">
-          <p>
-            <b>Finish signing in in your browser.</b> <span className="muted">This page updates by itself when you're done.</span>
-          </p>
-          {link && (
-            <p className="small">
-              Browser didn't open?{' '}
-              <button className="link" onClick={() => api.openUrl(link)}>
-                Open the sign-in page
-              </button>
-            </p>
-          )}
-          <div className="row gap-s">
-            <input
-              className="input"
-              placeholder="If the browser shows a code, paste it here"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && code.trim()) api.accountLoginCode(code)
-              }}
-            />
-            <button className="btn" disabled={!code.trim()} onClick={() => api.accountLoginCode(code)}>
-              Submit code
-            </button>
-            <button className="btn ghost" onClick={() => api.accountLoginCancel()}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+      {busy === 'login' && <ClaudeLoginPanel link={link} />}
 
       {acct?.installed && !busy && (
         <div className="row gap-s account-actions">

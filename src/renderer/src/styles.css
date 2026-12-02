@@ -2738,6 +2738,9 @@ kbd {
 .account-login p {
   margin: 0 0 8px;
 }
+.account-login p.account-login-sent {
+  margin: 8px 0 0;
+}
 .account-actions {
   align-items: center;
   flex-wrap: wrap;
