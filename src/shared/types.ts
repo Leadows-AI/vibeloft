@@ -64,6 +64,26 @@ export interface WorkItem {
   syncedAt: string | null
   /** When it moved to Done (for "completed this week" in reports) */
   doneAt?: string | null
+  /** Replies, oldest first; missing on items from before replies (filled by the next sync) */
+  comments?: WorkComment[]
+  /** Local image paths waiting to upload to the GitHub issue on the next sync */
+  attachments?: string[]
+}
+
+export interface WorkComment {
+  /** The GitHub comment URL once posted; a random id before */
+  id: string
+  /** The local id it had before posting (so a form opened earlier doesn't post it twice) */
+  localId?: string | null
+  /** GitHub login, or 'you' when unknown */
+  author: string
+  /** Markdown */
+  body: string
+  createdAt: string
+  /** null until posted to the issue */
+  githubUrl: string | null
+  /** Local image paths waiting to upload with this reply */
+  attachments?: string[]
 }
 
 export type MilestoneStatus = 'planned' | 'in_progress' | 'delivered'
@@ -293,7 +313,8 @@ export interface SetupStatus {
   claudeSignedIn: boolean
   claudeAccount: string | null
   git: { installed: boolean; version: string | null }
-  gh: { installed: boolean; version: string | null }
+  /** outdated: older than minVersion, which can't attach images to issues */
+  gh: { installed: boolean; version: string | null; outdated: boolean; minVersion: string }
   ghSignedIn: boolean
   ghUser: string | null
   /** Windows Package Manager available (used to install Git and the GitHub CLI). */
@@ -491,6 +512,10 @@ export interface VibeApi {
   archiveProject(id: string, archived: boolean): Promise<Database>
   saveWorkItem(w: WorkItem): Promise<Database>
   deleteWorkItem(id: string): Promise<Database>
+  /** Store a pasted or picked image (base64, no data: prefix) for an item; returns its path. */
+  saveAttachment(itemId: string, fileName: string, base64: string): Promise<string>
+  /** An attachment as a data: URL. */
+  readAttachment(path: string): Promise<string>
   saveMilestone(m: Milestone): Promise<Database>
   deleteMilestone(id: string): Promise<Database>
   saveLink(link: ProjectLink): Promise<Database>

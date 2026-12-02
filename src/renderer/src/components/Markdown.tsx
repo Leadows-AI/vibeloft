@@ -24,6 +24,18 @@ export function Markdown({ text, theme }: { text: string; theme: 'dark' | 'light
   useEffect(() => {
     const root = ref.current
     if (!root) return
+    // Images from a private repo's issues need a GitHub sign-in this window doesn't have:
+    // offer them as a link instead of a broken picture.
+    for (const img of root.querySelectorAll('img')) {
+      const toLink = (): void => {
+        const a = document.createElement('a')
+        a.href = img.src
+        a.textContent = `Open image on GitHub${img.alt && img.alt !== 'image' ? `: ${img.alt}` : ''}`
+        img.replaceWith(a)
+      }
+      if (img.complete && img.naturalWidth === 0) toLink()
+      else img.addEventListener('error', toLink, { once: true })
+    }
     // Links open in the browser (the main process routes window.open there).
     for (const a of root.querySelectorAll('a')) {
       a.addEventListener('click', (e) => {

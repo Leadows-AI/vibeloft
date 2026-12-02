@@ -193,7 +193,7 @@ Optionally pick a customer. If something required is missing, the reason shows n
     title: 'Features & bugs',
     screens: ['project:board', 'project:overview'],
     keywords: 'features bugs board issues github sync priority status',
-    body: `The **Features & bugs** tab is a board of the project's work (Backlog, To do, In progress, Done). Click **+ Bug** or **+ Feature** to add a bug or feature, drag cards between columns, and use **Claude** on a card to plan or fix it. **⋯ → Sync with GitHub** in the project header syncs items with the repo's GitHub Issues both ways.`
+    body: `The **Features & bugs** tab is a board of the project's work (Backlog, To do, In progress, Done). Click **+ Bug** or **+ Feature** to add a bug or feature, drag cards between columns, and use **Claude** on a card to plan or fix it. **⋯ → Sync with GitHub** in the project header syncs items with the repo's GitHub Issues both ways. Open a card to **reply** to it: replies become comments on its GitHub issue, and comments made on GitHub show up as replies. Paste a screenshot (Ctrl+V) into the description or a reply, or click **+ Image**, to attach it; images upload to the issue on the next sync (this needs GitHub CLI 2.103 or newer; **Settings › Setup** offers the update).`
   },
   {
     id: 'github-accounts',

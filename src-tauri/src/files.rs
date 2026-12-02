@@ -45,7 +45,7 @@ const HEAVY: &[&str] = &[
     "__pycache__", ".venv", "venv",
 ];
 const MAX_TEXT: u64 = 1024 * 1024;
-const MAX_IMAGE: u64 = 8 * 1024 * 1024;
+pub(crate) const MAX_IMAGE: u64 = 8 * 1024 * 1024;
 
 /// Join `rel` onto `root`, refusing absolute paths and `..` anywhere.
 fn inside(root: &Path, rel: &str) -> Result<PathBuf, String> {
@@ -64,7 +64,13 @@ fn mtime_ms(meta: &fs::Metadata) -> f64 {
     meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0.0, |d| d.as_secs_f64() * 1000.0)
 }
 
-fn image_type(path: &Path) -> Option<&'static str> {
+/// An image file as a `data:` URL (the webview can't load local files directly).
+pub(crate) fn data_url(path: &Path, mime: &str) -> Result<String, String> {
+    let data = fs::read(path).map_err(|e| e.to_string())?;
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(data)))
+}
+
+pub(crate) fn image_type(path: &Path) -> Option<&'static str> {
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
     Some(match ext.as_str() {
         "png" => "image/png",
@@ -109,9 +115,7 @@ pub fn read(project_id: &str, rel: &str) -> Res {
         if size > MAX_IMAGE {
             return Ok(json!({ "kind": "too-large", "size": size }));
         }
-        let data = fs::read(&full).map_err(|e| e.to_string())?;
-        let b64 = base64::engine::general_purpose::STANDARD.encode(data);
-        return Ok(json!({ "kind": "image", "size": size, "dataUrl": format!("data:{mime};base64,{b64}") }));
+        return Ok(json!({ "kind": "image", "size": size, "dataUrl": data_url(&full, mime)? }));
     }
     if size > MAX_TEXT {
         return Ok(json!({ "kind": "too-large", "size": size }));

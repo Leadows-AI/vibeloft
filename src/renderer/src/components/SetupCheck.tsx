@@ -120,9 +120,13 @@ export function SetupCheck(props: { onAddProject?: () => void; onChange?: (s: Se
       key: 'gh',
       title: 'GitHub CLI',
       required: false,
-      ok: st.gh.installed,
-      detail: st.gh.installed ? `Version ${st.gh.version}` : 'Only for GitHub: cloning repos and syncing issues and milestones.',
-      action: { label: 'Install', run: () => void runStep('gh') }
+      ok: st.gh.installed && !st.gh.outdated,
+      detail: !st.gh.installed
+        ? 'Only for GitHub: cloning repos and syncing issues and milestones.'
+        : st.gh.outdated
+          ? `Version ${st.gh.version}. Update to ${st.gh.minVersion} or newer to attach screenshots to GitHub issues and replies.`
+          : `Version ${st.gh.version}`,
+      action: { label: st.gh.installed ? 'Update' : 'Install', run: () => void runStep('gh') }
     },
     {
       key: 'ghLogin',
