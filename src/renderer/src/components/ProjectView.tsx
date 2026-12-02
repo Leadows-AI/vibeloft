@@ -8,7 +8,7 @@ import type { ChatMode, RepoInfo, SyncResult } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import { api, customerName, dueLabel, fmtDate, KindBadge, Modal, projectStats, relTime } from '../ui'
 import { Board } from './Board'
-import { ProjectForm } from './ProjectForm'
+import { figmaLink, ProjectForm } from './ProjectForm'
 import { ProjectTimeline } from './Timeline'
 import { requestOpen, requestQuickOpen } from '../filesBridge'
 import { TimerButton } from '../time'
@@ -435,7 +435,7 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
       <div className="project-body">
       <div className={`tab-body ${tab === 'files' || tab === 'git' || tab === 'preview' || tab === 'terminal' ? 'fill' : ''}`}>
         <Suspense fallback={<p className="muted pad">Loading…</p>}>
-        {tab === 'overview' && <Overview ctx={ctx} projectId={projectId} info={info} onRemove={remove} go={setTab} ask={ask} />}
+        {tab === 'overview' && <Overview ctx={ctx} projectId={projectId} info={info} onRemove={remove} onEdit={() => setEditing(true)} go={setTab} ask={ask} />}
         {tab === 'board' && <Board ctx={ctx} projectId={projectId} ask={ask} />}
         {tab === 'timeline' && <ProjectTimeline ctx={ctx} projectId={projectId} />}
         {tab === 'architecture' && <Architecture ctx={ctx} projectId={projectId} />}
@@ -494,11 +494,13 @@ function Overview(props: {
   projectId: string
   info: RepoInfo | null
   onRemove: () => void
+  onEdit: () => void
   go: (t: ProjectTab) => void
   ask: AskClaude
 }): ReactNode {
   const { db } = props.ctx
   const p = db.projects.find((x) => x.id === props.projectId)!
+  const figma = figmaLink(p.figmaUrl)
   const s = projectStats(db, p.id)
   const [commitAt, commitMsg] = props.info?.lastCommit?.split('|') ?? []
   const milestones = db.milestones
@@ -569,6 +571,23 @@ function Overview(props: {
             <button className="btn" onClick={() => props.ask('Check this project for outdated or vulnerable dependencies and missing tests. Summarize what to fix first.', 'plan')}>
               Health check
             </button>
+            {figma && (
+              <button
+                className="btn"
+                title="Claude Code reads the design through the Figma connector (sign in once with /mcp)"
+                onClick={() =>
+                  props.ask(
+                    `Read this project's Figma design with the Figma tools: ${figma}
+
+Compare it with how the app is built now: screens, layout, components, colours, typography and spacing. List what is missing or differs from the design, most important first, with the files to change. Do not change any files. If the Figma tools aren't available, say so and tell me to sign in with /mcp.`,
+                    'plan',
+                    'Claude Code (Figma)'
+                  )
+                }
+              >
+                Compare with Figma
+              </button>
+            )}
           </div>
         </section>
       </div>
@@ -589,6 +608,18 @@ function Overview(props: {
                 </button>
               ) : (
                 '—'
+              )}
+            </dd>
+            <dt>Figma</dt>
+            <dd>
+              {figma ? (
+                <button className="link" onClick={() => api.openUrl(figma)} title={figma}>
+                  {figmaName(figma)} <Icon name="external" size={12} />
+                </button>
+              ) : (
+                <button className="link muted" onClick={props.onEdit}>
+                  Add a design link
+                </button>
               )}
             </dd>
             <dt>Folder</dt>
@@ -724,4 +755,15 @@ function DeleteProject(props: { ctx: AppCtx; projectId: string; onClose: () => v
       {error && <div className="notice bad">{error}</div>}
     </Modal>
   )
+}
+
+/** A Figma link's file name ("Shop-App" from figma.com/design/<key>/Shop-App?node-id=…), else "Figma file". */
+function figmaName(url: string): string {
+  const slug = url.match(/figma\.com\/[a-z]+\/[^/]+\/([^/?#]+)/i)?.[1]
+  if (!slug) return 'Figma file'
+  try {
+    return decodeURIComponent(slug).replace(/-/g, ' ')
+  } catch {
+    return slug
+  }
 }
