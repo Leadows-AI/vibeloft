@@ -430,9 +430,9 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
   }
 
   /** Close several tabs, asking once if any of them has unsaved changes. */
-  function closeTabs(rels: string[]): void {
+  async function closeTabs(rels: string[]): Promise<void> {
     const dirty = s.tabs.filter((t) => rels.includes(t.rel) && isDirty(t))
-    if (dirty.length && !confirm(`${dirty.length} file${dirty.length > 1 ? 's have' : ' has'} unsaved changes. Close and lose them?`)) return
+    if (dirty.length && !(await confirmed(`${dirty.length} file${dirty.length > 1 ? 's have' : ' has'} unsaved changes. Close and lose them?`))) return
     for (const rel of rels) closeTab(rel, false)
   }
 
@@ -784,7 +784,7 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
       {tabMenu && (() => {
         const rels = s.tabs.map((t) => t.rel)
         const i = rels.indexOf(tabMenu.rel)
-        const pick = (list: string[]) => () => (setTabMenu(null), closeTabs(list))
+        const pick = (list: string[]) => () => (setTabMenu(null), void closeTabs(list))
         return (
           <div className="ctx-menu" style={{ left: tabMenu.x, top: tabMenu.y }} onClick={(e) => e.stopPropagation()}>
             <button onClick={pick([tabMenu.rel])}>Close</button>
