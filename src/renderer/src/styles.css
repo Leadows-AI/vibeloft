@@ -2056,8 +2056,12 @@ kbd {
   border-radius: 5px;
   font-size: calc(13px * var(--ui-scale, 1));
 }
-.ctx-menu button:hover {
+.ctx-menu button:hover:not(:disabled) {
   background: var(--green-soft);
+}
+.ctx-menu button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .ctx-menu button.danger {
   color: var(--bad);
