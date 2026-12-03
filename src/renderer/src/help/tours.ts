@@ -22,7 +22,7 @@ export const TOURS: Record<TourId, { title: string; blurb: string; steps: TourSt
       { target: '.sidebar-section-head', title: 'Your projects', text: 'Each project is a code folder for a customer. Click + to add one: from a folder, from GitHub, or a ready-made web or mobile template.' },
       { target: '.project-list', title: 'Open a project', text: 'Click a project to open it. A pulsing dot means Claude finished or needs you there; a red number is open bugs; “API” means a linked API changed.' },
       { target: '.find-project', title: 'Jump anywhere', text: 'Click here or press Ctrl+K, then type part of a project’s name. Each project reopens on the tab you left it on.' },
-      { target: '.app-tools', title: 'Help, light and dark', text: 'Top right on every screen. The ? opens help (or press F1): ask a question, take another tour, or follow the Getting started checklist. The moon or sun switches between dark and light; Settings also has System, which follows Windows.' }
+      { target: '.app-tools', title: 'Help, light and dark', text: 'Top right on every screen. The ? opens help (or press F1): ask a question, take another tour, or follow the Getting started checklist. The moon or sun switches between dark and light; Settings also has System, which follows your computer.' }
     ]
   },
   project: {
@@ -41,7 +41,7 @@ export const TOURS: Record<TourId, { title: string; blurb: string; steps: TourSt
     steps: [
       { target: '.new-menu-btn', title: 'New terminal', text: 'Continue your last Claude Code conversation, start a new one (with a mode and model if you like), resume an earlier one, open a shell or run a script. The text size is in here too.', go: { project: 'terminal' } },
       { target: '.term-tools', title: 'Terminal tools', text: 'Prompts shows one-click prompts and sends an open bug or feature to Claude. Split shows two terminals, Find searches the text, Changes lists the files Claude changed.' },
-      { target: '.term-body', title: 'Talk to Claude here', text: 'Type and press Enter. Shift+Enter for a new line, Ctrl+V pastes a screenshot, drop files to insert their path, click a file path to open it. While Claude works, a Stop button appears down here.' },
+      { target: '.term-body', title: 'Talk to Claude here', text: 'Type and press Enter. Shift+Enter for a new line, Ctrl+V (⌘V on a Mac) pastes a screenshot, drop files to insert their path, click a file path to open it. While Claude works, a Stop button appears down here.' },
       { target: '.git-bar', title: 'Commit, push and undo', text: 'Your branch and changes, what Claude just changed, and Claude’s context and usage. Commit & Push: Claude writes the message, one click commits and pushes. Undo puts your files back the way they were before any earlier prompt.' }
     ]
   },
