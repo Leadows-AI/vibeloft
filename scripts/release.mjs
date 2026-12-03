@@ -1,26 +1,25 @@
-// Publish the version in package.json as a GitHub release of Leadows-AI/vibeloft,
-// which installed copies update to by themselves.
+// Release the version in package.json on Leadows-AI/vibeloft, which installed
+// copies update to by themselves. Run by .github/workflows/release.yml, which
+// passes the signing key and a GitHub token in the environment.
 //
-//   npm run release
-//   NOTES="- line…" npm run release    your own release notes
+//   node scripts/release.mjs build     on Windows and on macOS: build and sign
+//                                      that system's files into dist/release
+//   node scripts/release.mjs publish   with both sets in dist/release: create release
+//                                      v<version> on this commit, with latest.json
+//                                      (the signed manifest the updater reads)
 //
 // Each feature or fix raises the version in its own pull request (minor for a
 // feature, patch for a fix), so a release publishes what's on main as it is.
-// Builds the Tauri app (src-tauri) and uploads, as release v<version> tagged on
-// the current commit (which must be pushed):
-//   - the Windows installer and the portable .exe
-//   - latest.json, the signed manifest Vibeloft's updater reads
-// Release notes list the pull requests merged since the previous release.
-// Normally run by the Release workflow (.github/workflows/release.yml), which
-// passes the signing key and a GitHub token in the environment. Run locally, it
-// uses your GitHub CLI login (gh auth login) and the key in ~/.tauri/vibeloft-rust.key.
+// Release notes list the pull requests merged since the previous release;
+// NOTES="- line..." replaces them.
 
 import { execFileSync, execSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const repo = 'Leadows-AI/vibeloft'
+const step = process.argv[2]
 
 const env = { ...process.env }
 try {
@@ -53,12 +52,6 @@ git('fetch', '--tags', 'origin')
 const head = git('rev-parse', 'HEAD')
 if (!git('branch', '-r', '--contains', head)) fail('Push this commit to GitHub first.')
 
-// The updater only installs builds signed with this key (its public half is in tauri.conf.json).
-// Keep a backup: without it, installed copies can never be updated again.
-const keyFile = join(homedir(), '.tauri', 'vibeloft-rust.key')
-const key = process.env.TAURI_SIGNING_PRIVATE_KEY || (existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : '')
-if (!key) fail(`The updater signing key is missing: set TAURI_SIGNING_PRIVATE_KEY or put it in ${keyFile}`)
-
 let previous = ''
 try {
   previous = gh('release', 'view', '-R', repo, '--json', 'tagName', '--jq', '.tagName')
@@ -67,8 +60,51 @@ try {
 }
 if (previous === tag) fail(`${tag} is already published. Raise the version first.`)
 
+// Plain file names (GitHub turns spaces into dots).
+const dir = 'dist/release'
+const setupName = `Vibeloft-Setup-${version}.exe`
+const portableName = `Vibeloft-Portable-${version}.exe`
+const dmgName = `Vibeloft-${version}-universal.dmg`
+const macUpdateName = `Vibeloft-${version}-universal.app.tar.gz`
+
+if (step === 'build') {
+  // The updater only installs builds signed with this key (its public half is in tauri.conf.json).
+  // Keep a backup: without it, installed copies can never be updated again.
+  if (!env.TAURI_SIGNING_PRIVATE_KEY) fail('The updater signing key is missing: set TAURI_SIGNING_PRIVATE_KEY.')
+  const mac = process.platform === 'darwin'
+  const signing = { ...env, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }
+  execSync(`npx tauri build${mac ? ' --target universal-apple-darwin' : ''}`, { stdio: 'inherit', env: signing })
+
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true })
+  const copy = (from, name) => {
+    if (!existsSync(from)) fail(`The build didn't produce ${from}. Nothing was published.`)
+    copyFileSync(from, join(dir, name))
+  }
+  if (mac) {
+    const bundle = 'src-tauri/target/universal-apple-darwin/release/bundle'
+    // The target folder is cached between runs, so match this version's .dmg.
+    const dmg = readdirSync(`${bundle}/dmg`).find((f) => f.endsWith('.dmg') && f.includes(`_${version}_`))
+    copy(`${bundle}/dmg/${dmg}`, dmgName)
+    copy(`${bundle}/macos/Vibeloft.app.tar.gz`, macUpdateName)
+    copy(`${bundle}/macos/Vibeloft.app.tar.gz.sig`, `${macUpdateName}.sig`)
+  } else {
+    const built = `src-tauri/target/release/bundle/nsis/Vibeloft_${version}_x64-setup.exe`
+    copy(built, setupName)
+    copy(`${built}.sig`, `${setupName}.sig`)
+    copy('src-tauri/target/release/vibeloft.exe', portableName)
+  }
+  process.exit(0)
+}
+if (step !== 'publish') fail('Usage: node scripts/release.mjs build | publish')
+
+// Every release needs both systems: an installed copy whose system is missing from latest.json can't check for updates.
+const assets = [setupName, portableName, dmgName, macUpdateName].map((name) => join(dir, name))
+const missing = [...assets, join(dir, `${setupName}.sig`), join(dir, `${macUpdateName}.sig`)].filter((f) => !existsSync(f))
+if (missing.length) fail(`Missing build files: ${missing.join(', ')}. Nothing was published.`)
+
 const custom = process.env.NOTES?.trim()
-if (!custom && !previous) fail('This is the first release: write its notes with NOTES="- …" npm run release')
+if (!custom && !previous) fail('This is the first release: give its notes in the Release notes box of the workflow.')
 const changes = custom
   ? []
   : git('log', '--first-parent', '--format=%s', `${previous}..HEAD`)
@@ -82,30 +118,18 @@ const changes = custom
 const notes = custom || (changes.length ? changes : ['Maintenance and small fixes.']).map((c) => `- ${c}`).join('\n')
 console.log(`\nRelease notes for ${version}:\n${notes}\n`)
 
-console.log(`Building and publishing Vibeloft ${version} to ${repo}…\n`)
-const signing = { ...env, TAURI_SIGNING_PRIVATE_KEY: key, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }
-execSync('npx tauri build', { stdio: 'inherit', env: signing })
-const built = `src-tauri/target/release/bundle/nsis/Vibeloft_${version}_x64-setup.exe`
-if (!existsSync(built) || !existsSync(`${built}.sig`)) fail(`The build didn't produce ${built} and its .sig. Nothing was published.`)
-
-// Plain file names (GitHub turns spaces into dots).
-const dir = 'dist/release'
-rmSync(dir, { recursive: true, force: true })
-mkdirSync(dir, { recursive: true })
-const setupName = `Vibeloft-Setup-${version}.exe`
-const installer = join(dir, setupName)
-const portable = join(dir, `Vibeloft-Portable-${version}.exe`)
-copyFileSync(built, installer)
-copyFileSync('src-tauri/target/release/vibeloft.exe', portable)
-
 const latestJson = join(dir, 'latest.json')
-const url = `https://github.com/${repo}/releases/download/${tag}/${setupName}`
-const signature = readFileSync(`${built}.sig`, 'utf8').trim()
-writeFileSync(latestJson, JSON.stringify({ version, notes, pub_date: new Date().toISOString(), platforms: { 'windows-x86_64': { signature, url } } }, null, 2))
+const platform = (name) => ({
+  signature: readFileSync(join(dir, `${name}.sig`), 'utf8').trim(),
+  url: `https://github.com/${repo}/releases/download/${tag}/${name}`
+})
+// One universal macOS build serves both Apple Silicon and Intel.
+const platforms = { 'windows-x86_64': platform(setupName), 'darwin-aarch64': platform(macUpdateName), 'darwin-x86_64': platform(macUpdateName) }
+writeFileSync(latestJson, JSON.stringify({ version, notes, pub_date: new Date().toISOString(), platforms }, null, 2))
 
 const notesFile = join(tmpdir(), `vibeloft-${version}-notes.md`)
 writeFileSync(notesFile, notes)
-execFileSync('gh', ['release', 'create', tag, '-R', repo, '--target', head, '--title', version, '--notes-file', notesFile, installer, portable, latestJson], { stdio: 'inherit', env })
+execFileSync('gh', ['release', 'create', tag, '-R', repo, '--target', head, '--title', version, '--notes-file', notesFile, ...assets, latestJson], { stdio: 'inherit', env })
 
 console.log(`\nPublished Vibeloft ${version}: https://github.com/${repo}/releases/tag/${tag}`)
 console.log('Installed copies pick it up within a few hours, or at once via Settings → About & updates → Check now.')

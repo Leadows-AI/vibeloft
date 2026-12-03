@@ -104,6 +104,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![ipc])
         .setup(|app| {
             util::set_app(app.handle().clone());
+            if cfg!(target_os = "macos") {
+                // Never fail startup over a menu item.
+                let _ = app_shell::guard_quit(app.handle());
+            }
             updater::init();
             app_shell::apply_theme(store::load()["settings"]["theme"].as_str().unwrap_or("light"));
             // Keep each project's Claude usage record current, so history survives Claude Code
@@ -128,7 +132,7 @@ fn main() {
                 hooks::stop_server();
                 files::unwatch_all();
                 // A downloaded update that wasn't installed yet installs now.
-                updater::install();
+                updater::install(false);
             }
         });
 }

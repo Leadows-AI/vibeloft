@@ -34,7 +34,7 @@ pub fn handle(ch: &str, _a: &Args) -> Option<Res> {
             Ok(Value::Null)
         }
         "update:install" => {
-            install();
+            install(true);
             Ok(Value::Null)
         }
         _ => return None,
@@ -117,13 +117,15 @@ pub fn check() {
     }
 }
 
-/// Close Vibeloft, install the downloaded update and start it again.
-pub fn install() {
+/// Install the downloaded update, and start Vibeloft again if asked to.
+pub fn install(restart: bool) {
     let ready = READY.lock().unwrap().take();
     if let Some((update, bytes)) = ready {
         // On Windows the installer takes over and Vibeloft exits; it starts again when done.
+        // On macOS the app is replaced in place, so quitting must not reopen it.
         match update.install(bytes) {
-            Ok(()) => util::app().restart(),
+            Ok(()) if restart => util::app().restart(),
+            Ok(()) => {}
             Err(e) => set(json!({ "state": "error", "message": friendly(e) })),
         }
     }

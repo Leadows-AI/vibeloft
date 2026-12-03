@@ -29,3 +29,30 @@ jobs:
       - run: npx vite build --config vite.tauri.config.ts
       - run: cargo test
         working-directory: src-tauri
+
+  macos:
+    name: macOS test and bundle
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npx vite build --config vite.tauri.config.ts
+      - run: cargo test
+        working-directory: src-tauri
+      - run: npm run build -- --target universal-apple-darwin
+      # To try the app on a Mac before releasing it.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Vibeloft-macOS
+          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
