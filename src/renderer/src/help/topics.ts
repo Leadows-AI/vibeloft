@@ -114,7 +114,7 @@ Optionally pick a customer. If something required is missing, the reason shows n
     title: 'Talk to Claude in the terminal',
     screens: ['project:terminal'],
     keywords: 'type prompt shift enter paste screenshot image drop file path stop interrupt cancel escape esc',
-    body: `Type what you want and press **Enter**. **Shift+Enter** adds a new line. **Ctrl+V** pastes text or a screenshot (Claude can see images). Drag files from Explorer or Vibeloft's file tree onto the terminal to insert their path. Click a file path in Claude's output to open it in the editor at that line. When Claude asks permission, answer in the terminal (arrow keys + Enter). To stop Claude mid-reply, click the red **Stop** button (or press **Esc**): the conversation stays, so just type what to do instead.`
+    body: `Type what you want and press **Enter**. **Shift+Enter** adds a new line. **Ctrl+V** (⌘V on a Mac) pastes text or a screenshot (Claude can see images). Drag files from File Explorer, Finder or Vibeloft's file tree onto the terminal to insert their path. Click a file path in Claude's output to open it in the editor at that line. When Claude asks permission, answer in the terminal (arrow keys + Enter). To stop Claude mid-reply, click the red **Stop** button (or press **Esc**): the conversation stays, so just type what to do instead.`
   },
   {
     id: 'quick-prompts',
@@ -165,7 +165,7 @@ Optionally pick a customer. If something required is missing, the reason shows n
     title: 'Split view, find, text size, shells',
     screens: ['project:terminal'],
     keywords: 'split find search ctrl+f zoom font size rename shell run script dev server',
-    body: `The **split** button splits the terminal in two (e.g. Claude and your dev server): click a pane, then a tab to show there. **Ctrl+F** finds text in the terminal. The **text size** buttons (or Ctrl − / Ctrl +) zoom the text for now; Ctrl 0 goes back to the size set in Settings › Appearance › Code font. Double-click a tab to rename it. **Shell** opens a plain terminal; **Run script** runs one of the project's npm scripts.`
+    body: `The **split** button splits the terminal in two (e.g. Claude and your dev server): click a pane, then a tab to show there. **Ctrl+F** finds text in the terminal (on a Mac, use ⌘ for these Ctrl shortcuts). The **text size** buttons (or Ctrl − / Ctrl +) zoom the text for now; Ctrl 0 goes back to the size set in Settings › Appearance › Code font. Double-click a tab to rename it. **Shell** opens a plain terminal; **Run script** runs one of the project's npm scripts.`
   },
   {
     id: 'linked-projects',
@@ -179,7 +179,7 @@ Optionally pick a customer. If something required is missing, the reason shows n
     title: 'Files and the code editor',
     screens: ['project:files'],
     keywords: 'files editor explorer open save search format prettier ctrl+p new rename delete',
-    body: `The **Files** tab has a file tree and a full code editor. **Ctrl+P** opens any file by name; the search icon searches inside all files (with replace). Right-click in the tree to create, rename or delete. If a folder holds several repositories, right-click one and choose **Add as project**: it’s listed under the main project in the sidebar.**Ctrl+S** saves; **Shift+Alt+F** formats with Prettier. Files changed on disk (for example by Claude) update by themselves.`
+    body: `The **Files** tab has a file tree and a full code editor. **Ctrl+P** (⌘P on a Mac) opens any file by name; the search icon searches inside all files (with replace). Right-click in the tree to create, rename or delete. If a folder holds several repositories, right-click one and choose **Add as project**: it’s listed under the main project in the sidebar.**Ctrl+S** (⌘S on a Mac) saves; **Shift+Alt+F** formats with Prettier. Files changed on disk (for example by Claude) update by themselves.`
   },
   {
     id: 'env',
@@ -269,7 +269,7 @@ Cost is at Anthropic's API prices and matches Claude Code's own \`/cost\`. On a 
     title: 'Updates',
     screens: ['settings'],
     keywords: 'update updates version upgrade automatic download install portable restart',
-    body: `The installed Vibeloft updates itself: shortly after it starts and every 4 hours it checks for a new version, downloads it in the background and installs it when you close Vibeloft, or straight away with **Restart to update** in the sidebar. To turn this off, untick **Check for and download updates automatically** in **Settings › About & updates**; **Check now** still works. The portable copy never updates itself: download the new one from the releases page.`
+    body: `The installed Vibeloft updates itself: shortly after it starts and every 4 hours it checks for a new version, downloads it in the background and installs it when you close Vibeloft, or straight away with **Restart to update** in the sidebar. To turn this off, untick **Check for and download updates automatically** in **Settings › About & updates**; **Check now** still works. The Windows portable copy never updates itself: download the new one from the releases page.`
   },
   {
     id: 'help',

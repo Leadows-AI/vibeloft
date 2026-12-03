@@ -10,9 +10,9 @@ Built with Tauri (Rust) and React + TypeScript. Runs on Windows and macOS.
 
 **Windows:** download `Vibeloft-Setup-<version>.exe` (installs and updates itself) or `Vibeloft-Portable-<version>.exe` (runs without installing, doesn't update) from [Releases](https://github.com/Leadows-AI/vibeloft/releases).
 
-The builds are not code-signed yet, so Windows SmartScreen shows "Windows protected your PC" on first launch: click **More info → Run anyway**.
+The Windows builds are not code-signed yet, so Windows SmartScreen shows "Windows protected your PC" on first launch: click **More info → Run anyway**.
 
-**macOS** (Apple Silicon and Intel): download `Vibeloft-<version>-universal.dmg` from the same page and drag Vibeloft to Applications. The app is not notarized by Apple yet, so macOS blocks the first launch: open **System Settings → Privacy & Security** and click **Open Anyway**.
+**macOS** (Apple Silicon and Intel): download `Vibeloft-<version>-universal.dmg` from the same page and drag Vibeloft to Applications. The app is not notarized by Apple yet, so macOS blocks the first launch: open **System Settings → Privacy & Security** and click **Open Anyway**. Keep it in Applications so it can update itself.
 
 You also need:
 
@@ -21,17 +21,19 @@ You also need:
 
 ## Build from source
 
-Requirements: Node.js 20+, [Rust](https://rustup.rs) (stable), and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS (on Windows: Microsoft C++ Build Tools and WebView2).
+Requirements: Node.js 20+, [Rust](https://rustup.rs) (stable), and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS (on Windows: Microsoft C++ Build Tools and WebView2; on macOS: Xcode Command Line Tools).
 
 ```bash
 npm install
 npm run dev        # development, with hot reload
 npm run typecheck  # TypeScript check
-npm run build      # installer in src-tauri/target/release/bundle/
+npm run build      # installer (Windows) or .dmg (macOS) in src-tauri/target/release/bundle/
 cd src-tauri && cargo test
 ```
 
 ## What it does
+
+Shortcuts are written with Ctrl; on a Mac, use ⌘.
 
 | Area | Details |
 |---|---|
@@ -47,7 +49,7 @@ cd src-tauri && cargo test
 | Reports | 📄 Report on a project (or a whole customer): completed work, in progress, open bugs, upcoming deliveries, optional commits and time. Claude can write the summary. Save as PDF, copy as text or email. |
 | Templates | New project → New from template: Web app (React + Vite + Express, TypeScript) or Mobile app (Expo, TypeScript), with CLAUDE.md, .gitignore for secrets, a first commit, an optional private GitHub repo, and npm install in a terminal. |
 | Architecture | Claude reads the repo (read-only) and writes an overview with a Mermaid diagram. Can be saved to `docs/ARCHITECTURE.md`. |
-| Files | Project tree with right-click New file / New folder / Rename / Delete (to the Recycle Bin), search across all files with replace, Ctrl+P quick open, and a built-in Monaco editor: tabs, find/replace, Ctrl+S, Prettier formatting (Shift+Alt+F, and on save in projects that use Prettier). The tree and open files refresh by themselves when files change on disk. |
+| Files | Project tree with right-click New file / New folder / Rename / Delete (to the Recycle Bin / Trash), search across all files with replace, Ctrl+P quick open, and a built-in Monaco editor: tabs, find/replace, Ctrl+S, Prettier formatting (Shift+Alt+F, and on save in projects that use Prettier). The tree and open files refresh by themselves when files change on disk. |
 | Git | A banner says what to do next (commit, pull, push, merge). Changed files, side-by-side diffs, stage/unstage/discard, commit (Claude can write the message; .env files are never shown to Claude), push, pull, branches, **Merge into main** and recent commits. |
 | Environment | All `.env` files with values hidden until revealed, git-safety warnings, missing keys vs `.env.example`, and an inline editor. Values are never sent to Claude. |
 | Terminal | Real terminals in each project folder (PowerShell on Windows, your login shell on macOS). One click starts the full **Claude Code CLI**, or **↺ Continue** resumes the last conversation (`claude --continue`). Shift+Enter adds a new line in Claude's prompt, Ctrl/⌘+V pastes text or a screenshot, file paths in the output open in the editor at the right line, and a pulsing dot (plus a desktop notification) tells you when Claude finishes or needs an answer while you're elsewhere. Several tabs per project, an npm-script runner, and terminals keep running while you switch projects. |
@@ -56,7 +58,7 @@ cd src-tauri && cargo test
 
 ## Updates
 
-The installed app reads the signed `latest.json` from the newest release (`https://github.com/Leadows-AI/vibeloft/releases/latest/download/latest.json`) shortly after it starts and every 4 hours, checks the installer's signature, and installs it when the app closes or on **Restart to update**. Turn this off in **Settings › About & updates**; **Check now** still works. Development runs and the portable copy never update themselves. Builds you make yourself are not signed with the release key, so official releases won't replace them.
+The installed app reads the signed `latest.json` from the newest release (`https://github.com/Leadows-AI/vibeloft/releases/latest/download/latest.json`) shortly after it starts and every 4 hours, checks the download's signature, and installs it when the app closes or on **Restart to update**. Turn this off in **Settings › About & updates**; **Check now** still works. Development runs and the Windows portable copy never update themselves. Builds you make yourself are not signed with the release key, so official releases won't replace them.
 
 ## Safety
 
