@@ -1,5 +1,6 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyEvent, type ReactNode } from 'react'
-import { parentProject } from '../../shared/nesting'
+import { flushSync } from 'react-dom'
+import { ancestors, parentProject } from '../../shared/nesting'
 import type { Database, Project } from '../../shared/types'
 import { Customers } from './components/Customers'
 import { Dashboard } from './components/Dashboard'
@@ -27,7 +28,7 @@ import { remember, remembered } from './prefs'
 
 const HelpPanel = lazy(() => import('./help/HelpPanel').then((m) => ({ default: m.HelpPanel })))
 const Tour = lazy(() => import('./help/Tour').then((m) => ({ default: m.Tour })))
-import { api, customerName, projectStats } from './ui'
+import { api, confirmed, customerName, projectStats } from './ui'
 
 export type Route =
   | { view: 'dashboard' }
@@ -44,6 +45,8 @@ export interface AppCtx {
   setDb: (db: Database) => void
   go: (r: Route) => void
   newProject: () => void
+  /** Stop a project's terminals and editor tabs; it stays in the sidebar. */
+  closeProject: (id: string) => Promise<void>
   /** Open or close the help panel (F1). */
   toggleHelp: () => void
 }
@@ -95,7 +98,7 @@ export default function App(): ReactNode {
   const go = useCallback((r: Route) => setRoute(r), [])
   const waiting = useWaitingProjects()
   const working = useWorkingProjects()
-  // Sidebar: pinned projects, recently opened ones, and customer groups folded away.
+  // Sidebar: pinned projects, recently opened ones, and folded customers and parent projects (by id).
   const [pinned, setPinned] = useState<string[]>(() => readList('pinnedProjects'))
   const [recent, setRecent] = useState<string[]>(() => readList('recentProjects'))
   const [folded, setFolded] = useState<string[]>(() => readList('foldedGroups'))
@@ -179,85 +182,117 @@ export default function App(): ReactNode {
 
   const grouped = useMemo(() => {
     if (!db) return []
-    const groups = new Map<string, Project[]>()
+    const groups = new Map<string, { id: string; name: string; roots: Project[]; all: Project[] }>()
     const visible = db.projects.filter((p) => !p.archivedAt)
     for (const p of visible) {
-      // Sub-projects are listed under their parent, not in a group of their own.
-      if (parentProject(p, visible)) continue
-      const key = customerName(db, p)
-      groups.set(key, [...(groups.get(key) ?? []), p])
+      // Sub-projects are listed under their parent, so they count towards its customer.
+      const root = ancestors(p, visible).at(-1) ?? p
+      const id = db.customers.find((c) => c.id === root.customerId)?.id ?? 'none'
+      const g = groups.get(id) ?? { id, name: customerName(db, root), roots: [], all: [] }
+      if (root === p) g.roots.push(p)
+      g.all.push(p)
+      groups.set(id, g)
     }
-    return [...groups.entries()].sort(([a], [b]) => (a === 'No customer' ? 1 : b === 'No customer' ? -1 : a.localeCompare(b)))
+    return [...groups.values()].sort((a, b) => (a.id === 'none' ? 1 : b.id === 'none' ? -1 : a.name.localeCompare(b.name)))
   }, [db])
 
   if (!db) return <div className="loading">Loading…</div>
 
   const visibleProjects = db.projects.filter((p) => !p.archivedAt)
-  const projectLink = (p: Project, depth: number, opts: { children?: boolean; section?: string } = {}): ReactNode => {
+  const activeProject = route.view === 'project' ? route.id : null
+  // The open project and everything above it: still shown when a customer or parent is folded.
+  const current = visibleProjects.find((p) => p.id === activeProject)
+  const openPath = new Set(current ? [current, ...ancestors(current, visibleProjects)].map((p) => p.id) : [])
+  const statusDot = (list: Project[]): ReactNode =>
+    list.some((p) => waiting.has(p.id)) ? (
+      <span className="waiting-dot" title="Claude Code is waiting for you" />
+    ) : (
+      list.some((p) => working.has(p.id)) && <span className="working-dot" title="Claude Code is working" />
+    )
+
+  /** `tree`: under a customer, with sub-projects. `pathOnly`: something above is folded. */
+  const projectRow = (p: Project, depth: number, opts: { tree?: boolean; pathOnly?: boolean; section?: string } = {}): ReactNode => {
     const s = projectStats(db, p.id)
     const linked = db.links.some((l) => (l.consumerId === p.id || l.providerId === p.id) && db.projects.some((o) => o.id === (l.consumerId === p.id ? l.providerId : l.consumerId)))
     const apiPending = pendingForProject(db, p.id, linkStatuses)
     const isPinned = pinned.includes(p.id)
-    const iconKey = (e: ReactKeyEvent<HTMLSpanElement>, fn: () => void): void => {
-      if (e.key !== 'Enter' && e.key !== ' ') return
-      e.preventDefault()
-      e.stopPropagation()
-      fn()
-    }
+    const kids = opts.tree ? visibleProjects.filter((c) => parentProject(c, visibleProjects)?.id === p.id) : []
+    const closed = !!opts.pathOnly || folded.includes(p.id)
+    const hidden = opts.tree && closed && !opts.pathOnly ? visibleProjects.filter((c) => !openPath.has(c.id) && ancestors(c, visibleProjects).some((a) => a.id === p.id)) : []
     return (
       <Fragment key={`${opts.section ?? 'g'}-${p.id}`}>
-        <button
-          className={`project-link ${activeProject === p.id ? 'active' : ''}`}
-          style={depth ? ({ '--depth': depth } as CSSProperties) : undefined}
-          onClick={() => go({ view: 'project', id: p.id })}
-        >
-          <span className={`project-kind kind kind-${kindInfo(p.kind).id}`} title={kindInfo(p.kind).label} aria-label={kindInfo(p.kind).label}>
-            <Icon name={kindInfo(p.kind).icon} size={13} />
-          </span>
-          <span className="project-link-label">
-            <span className="project-link-name">{p.name}</span>
-            {linked && (
-              <span
-                role="button"
-                tabIndex={0}
-                className={`project-link-icon ${apiPending ? 'pending' : ''}`}
-                title={apiPending ? `Linked project: its API changed ${apiPending} commit${apiPending === 1 ? '' : 's'} ago. Click for details.` : 'Linked to another project. Click for details.'}
-                aria-label="Linked project details"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setLinksFor(p.id)
-                }}
-                onKeyDown={(e) => iconKey(e, () => setLinksFor(p.id))}
+        <div className={`project-row ${activeProject === p.id ? 'active' : ''}`} style={depth ? ({ '--depth': depth } as CSSProperties) : undefined}>
+          {opts.tree &&
+            (kids.length > 0 && !opts.pathOnly ? (
+              <button
+                className="project-twist"
+                onClick={() => toggleFold(p.id)}
+                aria-expanded={!closed}
+                aria-label={`Sub-projects of ${p.name}`}
+                title={closed ? 'Show sub-projects' : 'Hide sub-projects'}
               >
-                <Icon name="link" size={13} />
+                <Icon name={closed ? 'chevronRight' : 'chevronDown'} size={12} />
+              </button>
+            ) : (
+              <span className="project-twist" aria-hidden="true" />
+            ))}
+          <button className="project-link" onClick={() => go({ view: 'project', id: p.id })} aria-current={activeProject === p.id ? 'page' : undefined}>
+            <span className={`project-kind kind kind-${kindInfo(p.kind).id}`} title={kindInfo(p.kind).label} aria-label={kindInfo(p.kind).label}>
+              <Icon name={kindInfo(p.kind).icon} size={13} />
+            </span>
+            <span className="project-link-name">{p.name}</span>
+            {statusDot([p, ...hidden])}
+            {hidden.length > 0 && (
+              <span className="project-group-count" title={`${hidden.length} hidden sub-project${hidden.length === 1 ? '' : 's'}`}>
+                {hidden.length}
               </span>
             )}
-          </span>
-          {waiting.has(p.id) ? (
-            <span className="waiting-dot" title="Claude Code is waiting for you" />
-          ) : (
-            working.has(p.id) && <span className="working-dot" title="Claude Code is working" />
+            {s.openBugs > 0 && <span className="count bad">{s.openBugs}</span>}
+          </button>
+          {linked && (
+            <button
+              className={`project-link-icon ${apiPending ? 'pending' : ''}`}
+              title={apiPending ? `Linked project: its API changed ${apiPending} commit${apiPending === 1 ? '' : 's'} ago. Click for details.` : 'Linked to another project. Click for details.'}
+              aria-label="Linked project details"
+              onClick={() => setLinksFor(p.id)}
+            >
+              <Icon name="link" size={13} />
+            </button>
           )}
-          {s.openBugs > 0 && <span className="count bad">{s.openBugs}</span>}
-          <span
-            role="button"
-            tabIndex={0}
+          <button
             className={`project-pin ${isPinned ? 'on' : ''}`}
             title={isPinned ? 'Unpin' : 'Pin to the top'}
             aria-label={isPinned ? `Unpin ${p.name}` : `Pin ${p.name}`}
-            onClick={(e) => {
-              e.stopPropagation()
-              togglePin(p.id)
-            }}
-            onKeyDown={(e) => iconKey(e, () => togglePin(p.id))}
+            onClick={() => togglePin(p.id)}
           >
             <Icon name="pin" size={13} />
-          </span>
-        </button>
-        {opts.children !== false &&
-          visibleProjects.filter((c) => parentProject(c, visibleProjects)?.id === p.id).map((c) => projectLink(c, depth + 1, opts))}
+          </button>
+        </div>
+        {kids.filter((c) => !closed || openPath.has(c.id)).map((c) => projectRow(c, depth + 1, { ...opts, pathOnly: closed }))}
       </Fragment>
     )
+  }
+
+  const closeProject = async (id: string): Promise<void> => {
+    const name = db.projects.find((p) => p.id === id)?.name ?? 'this project'
+    const [terms, files] = await Promise.all([import('./termStore'), import('./components/FilesPanel')])
+    const unsaved = files.unsavedCount(id)
+    const warnings = [
+      unsaved ? `${unsaved} file${unsaved === 1 ? ' has' : 's have'} unsaved changes that will be lost.` : '',
+      working.has(id) ? 'Claude Code is still working and will be stopped.' : ''
+    ].filter(Boolean)
+    if (warnings.length && !(await confirmed(`Close ${name}?\n\n${warnings.join('\n')}`))) return
+    // Leave the project's screen first, so nothing on it is using what gets thrown away.
+    flushSync(() => setRoute((r) => (r.view === 'project' && r.id === id ? { view: 'dashboard' } : r)))
+    await terms.closeProjectTerminals(id)
+    files.discardEditor(id)
+    setRecent((list) => {
+      const next = list.filter((x) => x !== id)
+      remember('recentProjects', JSON.stringify(next))
+      return next
+    })
+    // The saved Claude conversations, so reopening the project offers them.
+    setDb(await api.getDb())
   }
   const byId = (id: string): Project | undefined => visibleProjects.find((p) => p.id === id)
   const pinnedProjects = pinned.map(byId).filter((p): p is Project => !!p)
@@ -267,8 +302,7 @@ export default function App(): ReactNode {
     .filter((p): p is Project => !!p)
     .slice(0, 3)
 
-  const ctx: AppCtx = { db, theme, setDb, go, newProject, toggleHelp: () => setHelpOpen((o) => !o) }
-  const activeProject = route.view === 'project' ? route.id : null
+  const ctx: AppCtx = { db, theme, setDb, go, newProject, closeProject, toggleHelp: () => setHelpOpen((o) => !o) }
   const screen: Screen =
     route.view === 'project'
       ? (`project:${tabFor(route.id, !!db.projects.find((p) => p.id === route.id)?.localPath)}` as Screen)
@@ -349,7 +383,7 @@ export default function App(): ReactNode {
                 <div className="project-group-name static">
                   <Icon name="pin" size={11} /> Pinned
                 </div>
-                {pinnedProjects.map((p) => projectLink(p, 0, { children: false, section: 'pin' }))}
+                {pinnedProjects.map((p) => projectRow(p, 0, { section: 'pin' }))}
               </div>
             )}
             {recentProjects.length > 0 && (
@@ -357,29 +391,26 @@ export default function App(): ReactNode {
                 <div className="project-group-name static">
                   <Icon name="history" size={11} /> Recent
                 </div>
-                {recentProjects.map((p) => projectLink(p, 0, { children: false, section: 'recent' }))}
+                {recentProjects.map((p) => projectRow(p, 0, { section: 'recent' }))}
               </div>
             )}
-            {grouped.map(([customer, projects]) => {
-              const isFolded = folded.includes(customer)
-              // A folded group still shows the open project (or its parent), so you never lose your place.
-              const shown = isFolded
-                ? projects.filter((p) => p.id === activeProject || visibleProjects.some((c) => c.id === activeProject && parentProject(c, visibleProjects)?.id === p.id))
-                : projects
-              const flag = projects.some((p) => waiting.has(p.id)) ? 'waiting' : projects.some((p) => working.has(p.id)) ? 'working' : null
+            {grouped.map((g) => {
+              const isFolded = folded.includes(g.id)
+              // A folded customer still shows the way to the open project, so you never lose your place.
+              const shown = isFolded ? g.roots.filter((p) => openPath.has(p.id)) : g.roots
               return (
-                <div key={customer} className={`project-group ${isFolded ? 'folded' : ''}`}>
-                  <button className="project-group-name" onClick={() => toggleFold(customer)} aria-expanded={!isFolded} title={isFolded ? 'Show projects' : 'Hide projects'}>
+                <div key={g.id} className={`project-group tree ${isFolded ? 'folded' : ''}`}>
+                  <button className="project-group-name" onClick={() => toggleFold(g.id)} aria-expanded={!isFolded} title={isFolded ? 'Show projects' : 'Hide projects'}>
                     <Icon name={isFolded ? 'chevronRight' : 'chevronDown'} size={12} />
-                    <span className="project-group-label">{customer}</span>
+                    <span className="project-group-label">{g.name}</span>
                     {isFolded && (
                       <>
-                        {flag && <span className={flag === 'waiting' ? 'waiting-dot' : 'working-dot'} />}
-                        <span className="project-group-count">{projects.length}</span>
+                        {statusDot(g.all)}
+                        <span className="project-group-count">{g.all.length}</span>
                       </>
                     )}
                   </button>
-                  {shown.map((p) => projectLink(p, 0))}
+                  {shown.map((p) => projectRow(p, 0, { tree: true, pathOnly: isFolded }))}
                 </div>
               )
             })}

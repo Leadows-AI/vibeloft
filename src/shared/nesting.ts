@@ -18,3 +18,10 @@ export function parentProject(p: Project, list: Project[]): Project | null {
   }
   return best
 }
+
+/** `p`'s parent, grandparent and so on within `list`, closest first. */
+export function ancestors(p: Project, list: Project[]): Project[] {
+  const out: Project[] = []
+  for (let a = parentProject(p, list); a; a = parentProject(a, list)) out.push(a)
+  return out
+}

@@ -33,6 +33,7 @@ pub fn handle(ch: &str, a: &Args) -> Option<Res> {
         "term:rename" => Ok(rename(&a.s(0), &a.s(1))),
         "term:setSession" => Ok(set_session(&a.s(0), &a.s(1), &a.s(2))),
         "term:kill" => Ok(kill(&a.s(0))),
+        "term:closeProject" => Ok(close_project(&a.s(0))),
         "claude:forgetOpen" => Ok(forget_open(&a.s(0))),
         _ => return None,
     })
@@ -343,6 +344,24 @@ pub fn kill(id: &str) -> Value {
 /// Terminals still running (the close guard asks before closing them).
 pub fn running_count() -> usize {
     TERMS.lock().unwrap().values().filter(|t| t.info["exited"] == false).count()
+}
+
+/// Close a project the user may reopen: its terminals end, but the saved list of
+/// open conversations stays, so Vibeloft can offer them again.
+pub fn close_project(project_id: &str) -> Value {
+    // All out of the map before any is killed, so nothing can re-save a shorter list.
+    let closed: Vec<(String, Term)> = {
+        let mut terms = TERMS.lock().unwrap();
+        let ids: Vec<String> = terms.iter().filter(|(_, t)| t.info["projectId"] == project_id).map(|(id, _)| id.clone()).collect();
+        ids.into_iter().filter_map(|id| terms.remove(&id).map(|t| (id, t))).collect()
+    };
+    for (id, mut t) in closed {
+        if t.info["exited"] == false {
+            let _ = t.killer.kill();
+        }
+        hooks::remove_hook_settings(&id);
+    }
+    Value::Null
 }
 
 /// Close all of a project's terminals (project deleted or archived).

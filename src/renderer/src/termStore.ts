@@ -442,6 +442,26 @@ export async function closeTerminal(id: string): Promise<void> {
   const s = sessions.get(id)
   if (!s) return
   await api.termKill(id)
+  dispose(s)
+  const projectId = s.info.projectId
+  if (active.get(projectId) === id) {
+    const rest = [...sessions.values()].filter((x) => x.info.projectId === projectId)
+    if (rest.length) active.set(projectId, rest[rest.length - 1].info.id)
+    else active.delete(projectId)
+  }
+  notify()
+}
+
+/** End all of a project's terminals, keeping its list of conversations to offer next time. */
+export async function closeProjectTerminals(projectId: string): Promise<void> {
+  await api.termCloseProject(projectId)
+  for (const s of [...sessions.values()]) if (s.info.projectId === projectId) dispose(s)
+  active.delete(projectId)
+  notify()
+}
+
+function dispose(s: Session): void {
+  const id = s.info.id
   if (s.idleTimer) clearTimeout(s.idleTimer)
   if (s.turn?.timer) clearTimeout(s.turn.timer)
   visible.delete(id)
@@ -451,13 +471,6 @@ export async function closeTerminal(id: string): Promise<void> {
   s.el.remove()
   sessions.delete(id)
   clearNotices(id)
-  const projectId = s.info.projectId
-  if (active.get(projectId) === id) {
-    const rest = [...sessions.values()].filter((x) => x.info.projectId === projectId)
-    if (rest.length) active.set(projectId, rest[rest.length - 1].info.id)
-    else active.delete(projectId)
-  }
-  notify()
 }
 
 export function setActive(projectId: string, id: string): void {
