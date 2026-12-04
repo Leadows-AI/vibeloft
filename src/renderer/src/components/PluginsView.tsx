@@ -159,7 +159,7 @@ export function PluginsView({ ctx }: { ctx: AppCtx }): ReactNode {
     <div className="page plugins-page">
       <header className="page-head">
         <div>
-          <h1>Plugins</h1>
+          <h1>Claude Code Plugins</h1>
           <p className="muted">
             Skills, agents, commands and tools for Claude Code, from your plugin
             marketplaces

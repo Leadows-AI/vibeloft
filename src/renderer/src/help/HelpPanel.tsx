@@ -70,7 +70,7 @@ export function HelpPanel(props: { ctx: AppCtx; screen: Screen; onClose: () => v
   }
 
   const checklist: { label: string; done: boolean; hint: string }[] = [
-    { label: 'Add a project', done: db.projects.length > 0, hint: 'Click + next to Projects in the sidebar.' },
+    { label: 'Add a project', done: db.projects.length > 0, hint: 'Click New Project next to Projects in the sidebar.' },
     { label: 'Take a tour', done: progress.has('tourTaken'), hint: 'Pick one under Guided tours above.' },
     { label: 'Start Claude Code', done: progress.has('claudeStarted'), hint: 'Open a project and click New conversation in its Terminal tab.' },
     { label: 'Send Claude a prompt', done: progress.has('promptSent'), hint: 'Type in the terminal, or click a quick prompt.' },
@@ -78,7 +78,7 @@ export function HelpPanel(props: { ctx: AppCtx; screen: Screen; onClose: () => v
     { label: 'Commit & push', done: progress.has('committed'), hint: 'Use Commit & Push in the git bar at the bottom of the Terminal tab.' },
     { label: 'Switch projects with Ctrl+K', done: progress.has('switched'), hint: 'Press Ctrl+K and type part of a project name.' },
     { label: 'Link an app to an API project', done: db.links.length > 0, hint: 'Overview → Linked projects → Link a project.' },
-    { label: 'Track some time', done: db.timeEntries.length > 0, hint: 'Click Start timer in a project’s header.' }
+    { label: 'Track some time', done: db.timeEntries.length > 0, hint: 'Open the More menu in a project’s header and choose Start timer.' }
   ]
   const doneCount = checklist.filter((c) => c.done).length
 

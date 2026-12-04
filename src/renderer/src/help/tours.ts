@@ -31,7 +31,7 @@ export const TOURS: Record<TourId, { title: string; blurb: string; steps: TourSt
     steps: [
       { target: '.project-name', title: 'The project', text: 'Its name. Click it for the customer, GitHub repo, current branch and linked projects.', go: { project: 'overview' } },
       { target: '.timer-btn', title: 'Track time', text: 'Start and stop a timer for this project; it keeps running while you switch around.' },
-      { target: '.tabs', title: 'Everything for this project', text: 'Terminal for Claude Code, Files for the code editor, Git for commits, Preview, Features & bugs and Overview. More holds Timeline, Time, Architecture and Environment.' },
+      { target: '.tabs', title: 'Everything for this project', text: 'Terminal for Claude Code, Files for the code editor, Git for commits, Features & bugs, Overview, Architecture and Preview. More holds Timeline, Time and Environment.' },
       { target: '.linked-card', title: 'Link to another project', text: 'If this app uses another project’s API, link them here. Vibeloft then tells you when the API changes and updates the app with Claude.' }
     ]
   },

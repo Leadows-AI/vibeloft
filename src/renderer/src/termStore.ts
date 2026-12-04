@@ -7,7 +7,7 @@ import { Terminal, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useSyncExternalStore } from 'react'
 import type { CheckpointChange, TerminalInfo } from '../../shared/types'
-import { setProjectWaiting } from './attention'
+import { setProjectWaiting, setWorkingProjects } from './attention'
 import { scanForUrls } from './previewUrls'
 import { clearNotices, clearTransient, noticeFromFailure, noticeFromHook, scanClaudeOutput, setClaudeStatus } from './claudeNotices'
 import { markDone } from './help/progress'
@@ -235,6 +235,7 @@ const THEMES: Record<'dark' | 'light', ITheme> = {
 function notify(): void {
   version++
   for (const l of listeners) l()
+  setWorkingProjects(new Set([...sessions.values()].filter((s) => s.working && !s.info.exited).map((s) => s.info.projectId)))
 }
 
 function makeSession(info: TerminalInfo): Session {

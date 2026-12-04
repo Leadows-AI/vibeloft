@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyEvent, type ReactNode } from 'react'
 import { parentProject } from '../../shared/nesting'
 import type { Database, Project } from '../../shared/types'
 import { Customers } from './components/Customers'
@@ -9,10 +9,11 @@ import { SettingsView } from './components/SettingsView'
 import { PluginsView } from './components/PluginsView'
 import { TimelineAll } from './components/Timeline'
 import mark from './assets/vibeloft-mark.svg'
-import { useWaitingProjects } from './attention'
+import { useWaitingProjects, useWorkingProjects } from './attention'
 import { ProjectSwitcher } from './components/ProjectSwitcher'
 import { SetupCheck, setupReady } from './components/SetupCheck'
 import { pendingForProject, setLinks, useLinkStatuses } from './links'
+import { LinkDetails } from './components/LinkedProjects'
 import { SidebarTimer } from './time'
 import { SidebarVersion, UpdateNotice } from './updates'
 import { Icon, type IconName } from './icons'
@@ -20,6 +21,7 @@ import { markDone, setWelcomed, welcomed } from './help/progress'
 import type { Screen, TourId } from './help/topics'
 import type { TourStep } from './help/tours'
 import { tabFor } from './nav'
+import { kindInfo } from './kinds'
 import { applyFonts } from './fonts'
 import { remember, remembered } from './prefs'
 
@@ -51,6 +53,7 @@ export default function App(): ReactNode {
   const [route, setRoute] = useState<Route>({ view: 'dashboard' })
   const [creating, setCreating] = useState(false)
   const [switching, setSwitching] = useState(false)
+  const [linksFor, setLinksFor] = useState<string | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
   const [tour, setTour] = useState<TourId | null>(null)
   const [welcome, setWelcome] = useState(false)
@@ -91,6 +94,33 @@ export default function App(): ReactNode {
 
   const go = useCallback((r: Route) => setRoute(r), [])
   const waiting = useWaitingProjects()
+  const working = useWorkingProjects()
+  // Sidebar: pinned projects, recently opened ones, and customer groups folded away.
+  const [pinned, setPinned] = useState<string[]>(() => readList('pinnedProjects'))
+  const [recent, setRecent] = useState<string[]>(() => readList('recentProjects'))
+  const [folded, setFolded] = useState<string[]>(() => readList('foldedGroups'))
+  const togglePin = (id: string): void =>
+    setPinned((list) => {
+      const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id]
+      remember('pinnedProjects', JSON.stringify(next))
+      return next
+    })
+  const toggleFold = (group: string): void =>
+    setFolded((list) => {
+      const next = list.includes(group) ? list.filter((x) => x !== group) : [...list, group]
+      remember('foldedGroups', JSON.stringify(next))
+      return next
+    })
+  const openedId = route.view === 'project' ? route.id : null
+  useEffect(() => {
+    if (!openedId) return
+    setRecent((list) => {
+      if (list[0] === openedId) return list
+      const next = [openedId, ...list.filter((x) => x !== openedId)].slice(0, 8)
+      remember('recentProjects', JSON.stringify(next))
+      return next
+    })
+  }, [openedId])
   const linkStatuses = useLinkStatuses()
 
   // Linked projects: keep their "API changed" status fresh.
@@ -163,29 +193,79 @@ export default function App(): ReactNode {
   if (!db) return <div className="loading">Loading…</div>
 
   const visibleProjects = db.projects.filter((p) => !p.archivedAt)
-  const projectLink = (p: Project, depth: number): ReactNode => {
+  const projectLink = (p: Project, depth: number, opts: { children?: boolean; section?: string } = {}): ReactNode => {
     const s = projectStats(db, p.id)
+    const linked = db.links.some((l) => (l.consumerId === p.id || l.providerId === p.id) && db.projects.some((o) => o.id === (l.consumerId === p.id ? l.providerId : l.consumerId)))
+    const apiPending = pendingForProject(db, p.id, linkStatuses)
+    const isPinned = pinned.includes(p.id)
+    const iconKey = (e: ReactKeyEvent<HTMLSpanElement>, fn: () => void): void => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      e.preventDefault()
+      e.stopPropagation()
+      fn()
+    }
     return (
-      <Fragment key={p.id}>
+      <Fragment key={`${opts.section ?? 'g'}-${p.id}`}>
         <button
           className={`project-link ${activeProject === p.id ? 'active' : ''}`}
-          style={depth ? { paddingLeft: 10 + depth * 15 } : undefined}
+          style={depth ? ({ '--depth': depth } as CSSProperties) : undefined}
           onClick={() => go({ view: 'project', id: p.id })}
         >
-          <span className={`dot kind-${p.kind}`} />
-          <span className="project-link-name">{p.name}</span>
-          {waiting.has(p.id) && <span className="waiting-dot" title="Claude Code is waiting for you" />}
-          {pendingForProject(db, p.id, linkStatuses) > 0 && (
-            <span className="count api" title="The API this app uses has changed since it was last updated">
-              API
-            </span>
+          <span className={`project-kind kind kind-${kindInfo(p.kind).id}`} title={kindInfo(p.kind).label} aria-label={kindInfo(p.kind).label}>
+            <Icon name={kindInfo(p.kind).icon} size={13} />
+          </span>
+          <span className="project-link-label">
+            <span className="project-link-name">{p.name}</span>
+            {linked && (
+              <span
+                role="button"
+                tabIndex={0}
+                className={`project-link-icon ${apiPending ? 'pending' : ''}`}
+                title={apiPending ? `Linked project: its API changed ${apiPending} commit${apiPending === 1 ? '' : 's'} ago. Click for details.` : 'Linked to another project. Click for details.'}
+                aria-label="Linked project details"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setLinksFor(p.id)
+                }}
+                onKeyDown={(e) => iconKey(e, () => setLinksFor(p.id))}
+              >
+                <Icon name="link" size={13} />
+              </span>
+            )}
+          </span>
+          {waiting.has(p.id) ? (
+            <span className="waiting-dot" title="Claude Code is waiting for you" />
+          ) : (
+            working.has(p.id) && <span className="working-dot" title="Claude Code is working" />
           )}
           {s.openBugs > 0 && <span className="count bad">{s.openBugs}</span>}
+          <span
+            role="button"
+            tabIndex={0}
+            className={`project-pin ${isPinned ? 'on' : ''}`}
+            title={isPinned ? 'Unpin' : 'Pin to the top'}
+            aria-label={isPinned ? `Unpin ${p.name}` : `Pin ${p.name}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              togglePin(p.id)
+            }}
+            onKeyDown={(e) => iconKey(e, () => togglePin(p.id))}
+          >
+            <Icon name="pin" size={13} />
+          </span>
         </button>
-        {visibleProjects.filter((c) => parentProject(c, visibleProjects)?.id === p.id).map((c) => projectLink(c, depth + 1))}
+        {opts.children !== false &&
+          visibleProjects.filter((c) => parentProject(c, visibleProjects)?.id === p.id).map((c) => projectLink(c, depth + 1, opts))}
       </Fragment>
     )
   }
+  const byId = (id: string): Project | undefined => visibleProjects.find((p) => p.id === id)
+  const pinnedProjects = pinned.map(byId).filter((p): p is Project => !!p)
+  const recentProjects = recent
+    .filter((id) => !pinned.includes(id))
+    .map(byId)
+    .filter((p): p is Project => !!p)
+    .slice(0, 3)
 
   const ctx: AppCtx = { db, theme, setDb, go, newProject, toggleHelp: () => setHelpOpen((o) => !o) }
   const activeProject = route.view === 'project' ? route.id : null
@@ -247,15 +327,15 @@ export default function App(): ReactNode {
           <NavItem active={route.view === 'dashboard'} onClick={() => go({ view: 'dashboard' })} icon="dashboard" label="Dashboard" />
           <NavItem active={route.view === 'timeline'} onClick={() => go({ view: 'timeline' })} icon="flag" label="Deliveries" />
           <NavItem active={route.view === 'customers'} onClick={() => go({ view: 'customers' })} icon="users" label="Customers" />
-          <NavItem active={route.view === 'plugins'} onClick={() => go({ view: 'plugins' })} icon="puzzle" label="Plugins" />
+          <NavItem active={route.view === 'plugins'} onClick={() => go({ view: 'plugins' })} icon="puzzle" label="Claude Code Plugins" />
           <NavItem active={route.view === 'settings'} onClick={() => go({ view: 'settings' })} icon="sliders" label="Settings" />
         </nav>
 
         <div className="sidebar-section">
           <div className="sidebar-section-head">
             <span>Projects</span>
-            <button className="icon-btn small" title="New project" aria-label="New project" onClick={newProject}>
-              <Icon name="plus" size={15} />
+            <button className="btn small-btn sidebar-new" onClick={newProject}>
+              New Project
             </button>
           </div>
           <button className="find-project" onClick={() => setSwitching(true)} title="Find and open any project">
@@ -264,12 +344,45 @@ export default function App(): ReactNode {
             <kbd>{api.platform === 'darwin' ? '⌘K' : 'Ctrl+K'}</kbd>
           </button>
           <div className="project-list">
-            {grouped.map(([customer, projects]) => (
-              <div key={customer} className="project-group">
-                <div className="project-group-name">{customer}</div>
-                {projects.map((p) => projectLink(p, 0))}
+            {pinnedProjects.length > 0 && (
+              <div className="project-group pinned">
+                <div className="project-group-name static">
+                  <Icon name="pin" size={11} /> Pinned
+                </div>
+                {pinnedProjects.map((p) => projectLink(p, 0, { children: false, section: 'pin' }))}
               </div>
-            ))}
+            )}
+            {recentProjects.length > 0 && (
+              <div className="project-group recent">
+                <div className="project-group-name static">
+                  <Icon name="history" size={11} /> Recent
+                </div>
+                {recentProjects.map((p) => projectLink(p, 0, { children: false, section: 'recent' }))}
+              </div>
+            )}
+            {grouped.map(([customer, projects]) => {
+              const isFolded = folded.includes(customer)
+              // A folded group still shows the open project (or its parent), so you never lose your place.
+              const shown = isFolded
+                ? projects.filter((p) => p.id === activeProject || visibleProjects.some((c) => c.id === activeProject && parentProject(c, visibleProjects)?.id === p.id))
+                : projects
+              const flag = projects.some((p) => waiting.has(p.id)) ? 'waiting' : projects.some((p) => working.has(p.id)) ? 'working' : null
+              return (
+                <div key={customer} className={`project-group ${isFolded ? 'folded' : ''}`}>
+                  <button className="project-group-name" onClick={() => toggleFold(customer)} aria-expanded={!isFolded} title={isFolded ? 'Show projects' : 'Hide projects'}>
+                    <Icon name={isFolded ? 'chevronRight' : 'chevronDown'} size={12} />
+                    <span className="project-group-label">{customer}</span>
+                    {isFolded && (
+                      <>
+                        {flag && <span className={flag === 'waiting' ? 'waiting-dot' : 'working-dot'} />}
+                        <span className="project-group-count">{projects.length}</span>
+                      </>
+                    )}
+                  </button>
+                  {shown.map((p) => projectLink(p, 0))}
+                </div>
+              )
+            })}
             {grouped.length === 0 && <p className="muted small pad">{db.projects.length ? 'All projects are archived.' : 'No projects yet.'}</p>}
           </div>
         </div>
@@ -296,6 +409,7 @@ export default function App(): ReactNode {
         )}
       </main>
 
+      {linksFor && db.projects.some((p) => p.id === linksFor) && <LinkDetails ctx={ctx} projectId={linksFor} onClose={() => setLinksFor(null)} />}
       {helpOpen && (
         <Suspense fallback={null}>
           <HelpPanel ctx={ctx} screen={screen} onClose={() => setHelpOpen(false)} startTour={startTour} />
@@ -406,6 +520,16 @@ export default function App(): ReactNode {
       )}
     </div>
   )
+}
+
+/** A list of ids kept in local storage (pinned projects, recent ones, folded groups). */
+function readList(name: string): string[] {
+  try {
+    const v: unknown = JSON.parse(remembered(name, '[]'))
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
 }
 
 function NavItem(props: { active: boolean; onClick: () => void; icon: IconName; label: string }): ReactNode {

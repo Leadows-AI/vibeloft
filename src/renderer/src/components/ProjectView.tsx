@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { AppTools } from './AppTools'
 import { TeamCard } from './TeamCard'
 import { rememberTab, tabFor } from '../nav'
-import { LinkChips, LinkedProjectsCard } from './LinkedProjects'
+import { LinkedProjectsCard } from './LinkedProjects'
 import { parentProject } from '../../../shared/nesting'
 import type { ChatMode, RepoInfo, SyncResult } from '../../../shared/types'
 import type { AppCtx } from '../App'
@@ -11,7 +11,7 @@ import { Board } from './Board'
 import { figmaLink, ProjectForm } from './ProjectForm'
 import { ProjectTimeline } from './Timeline'
 import { requestOpen, requestQuickOpen } from '../filesBridge'
-import { TimerButton } from '../time'
+import { runningEntry, TimerButton } from '../time'
 import { Icon } from '../icons'
 import { Dropdown } from './terminal/Dropdown'
 import { ProjectTree } from './ProjectTree'
@@ -40,14 +40,14 @@ const TABS: { id: ProjectTab; label: string; more?: true }[] = [
   { id: 'terminal', label: 'Terminal' },
   { id: 'files', label: 'Files' },
   { id: 'git', label: 'Git' },
-  { id: 'preview', label: 'Preview' },
   // Only shown for mobile app projects.
   { id: 'mobile', label: 'Mobile' },
   { id: 'board', label: 'Features & bugs' },
   { id: 'overview', label: 'Overview' },
   { id: 'timeline', label: 'Timeline', more: true },
   { id: 'time', label: 'Time', more: true },
-  { id: 'architecture', label: 'Architecture', more: true },
+  { id: 'architecture', label: 'Architecture' },
+  { id: 'preview', label: 'Preview' },
   { id: 'env', label: 'Environment', more: true }
 ]
 
@@ -195,9 +195,22 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
     }
   }, [projectId, project.repo])
 
+  // Close the sync message (keeps a running sync and the header's failure warning).
+  const dismissSync = (): void => setSync((s) => ({ busy: s.busy, quietError: s.quietError }))
+  // A sync that went fine only needs a moment on screen; one with problems stays until closed.
+  const okResult = sync.result && !sync.result.errors.length ? sync.result : null
+  useEffect(() => {
+    if (!okResult) return
+    const t = setTimeout(() => setSync((s) => (s.result === okResult ? { busy: s.busy, quietError: s.quietError } : s)), 5000)
+    return () => clearTimeout(t)
+  }, [okResult])
+
   const [deleting, setDeleting] = useState(false)
   const remove = (): void => setDeleting(true)
   const archive = async (archived: boolean): Promise<void> => setDb(await api.archiveProject(projectId, archived))
+  const running = runningEntry(db)
+  const timing = running?.projectId === projectId
+  const otherTiming = !!running && !timing
 
   return (
     <div className="page project-page">
@@ -217,7 +230,7 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
           align="left"
           width={440}
         >
-          {() => (
+          {(close) => (
             <div className="project-details">
               <dl className="details">
                 <dt>Customer</dt>
@@ -245,10 +258,21 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
                   </>
                 )}
               </dl>
-              <LinkChips ctx={ctx} projectId={projectId} />
+              <button
+                className="btn small-btn project-details-edit"
+                onClick={() => {
+                  close()
+                  setEditing(true)
+                }}
+              >
+                <Icon name="edit" size={14} /> Edit project
+              </button>
             </div>
           )}
         </Dropdown>
+        <button className="icon-btn project-edit-btn" title="Edit project: name, type, customer and more" aria-label="Edit project" onClick={() => setEditing(true)}>
+          <Icon name="edit" size={15} />
+        </button>
         <span className="project-bar-sep" aria-hidden="true" />
         <nav className="tabs">
           {tabs.map((t) => (
@@ -274,146 +298,153 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
               </>
             }
             className={`tab-more ${inMore ? 'on' : ''}`}
-            title="Timeline, Time, Architecture, Environment"
+            title="More pages, and project actions: timer, status report, edit, archive…"
             align="left"
-            width={220}
+            width={280}
           >
-            {(close) =>
-              moreTabs.map((t) => (
-                <button
-                  key={t.id}
-                  role="menuitem"
-                  aria-current={tab === t.id ? 'page' : undefined}
-                  onClick={() => {
-                    close()
-                    setTab(t.id)
-                  }}
-                >
-                  <b>{t.label}</b>
-                </button>
-              ))
-            }
+            {(close) => (
+              <>
+                <div className="menu-heading">Pages</div>
+                {moreTabs.map((t) => (
+                  <button
+                    key={t.id}
+                    role="menuitem"
+                    aria-current={tab === t.id ? 'page' : undefined}
+                    onClick={() => {
+                      close()
+                      setTab(t.id)
+                    }}
+                  >
+                    <b>{t.label}</b>
+                  </button>
+                ))}
+                <div className="menu-heading">Project</div>
+                    <button
+                      role="menuitem"
+                      onClick={async () => {
+                        close()
+                        setDb(timing ? await api.timeStop() : await api.timeStart(projectId, '', null))
+                      }}
+                    >
+                      <b>
+                        <Icon name={timing ? 'stop' : 'timer'} size={15} /> {timing ? 'Stop timer' : 'Start timer'}
+                      </b>
+                      <span>{timing ? 'Stop timing your work on this project' : otherTiming ? 'Time this project (stops the other timer)' : 'Time your work on this project'}</span>
+                    </button>
+                    {project.repo && (
+                      <button
+                        role="menuitem"
+                        disabled={sync.busy}
+                        onClick={() => {
+                          close()
+                          void runSync()
+                        }}
+                      >
+                        <b>
+                          <Icon name="sync" size={15} /> {sync.busy ? 'Syncing…' : 'Sync with GitHub'}
+                        </b>
+                        <span>{sync.quietError ? `Last auto-sync failed: ${sync.quietError}` : `Runs by itself every 2 minutes · last synced ${relTime(project.lastSyncedAt)}`}</span>
+                      </button>
+                    )}
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        close()
+                        setReporting(true)
+                      }}
+                    >
+                      <b>
+                        <Icon name="report" size={15} /> Status report
+                      </b>
+                      <span>For the customer: PDF, text or email</span>
+                    </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        close()
+                        setEditing(true)
+                      }}
+                    >
+                      <b>
+                        <Icon name="edit" size={15} /> Edit project
+                      </b>
+                      <span>Name, customer, folder, repo</span>
+                    </button>
+                    {project.localPath && (
+                      <button
+                        role="menuitem"
+                        onClick={() => {
+                          close()
+                          void api.openFolder(project.localPath!)
+                        }}
+                      >
+                        <b>
+                          <Icon name="external" size={15} /> Open folder
+                        </b>
+                        <span>The project folder, in {api.platform === 'darwin' ? 'Finder' : 'File Explorer'}</span>
+                      </button>
+                    )}
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        close()
+                        void archive(!project.archivedAt)
+                      }}
+                    >
+                      <b>
+                        <Icon name="archive" size={15} /> {project.archivedAt ? 'Restore project' : 'Archive project'}
+                      </b>
+                      <span>{project.archivedAt ? 'Show it in the sidebar and dashboard again' : 'Hide it and close its terminals; nothing is lost'}</span>
+                    </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        close()
+                        remove()
+                      }}
+                    >
+                      <b>
+                        <Icon name="trash" size={15} /> Delete project…
+                      </b>
+                      <span>Remove it from Vibeloft for good</span>
+                    </button>
+              </>
+            )}
           </Dropdown>
         </nav>
         <div className="grow" />
         <div className="row gap-s">
-          {project.repo && (
+          {/* Sync runs by itself; the header only shows something when an automatic sync failed. */}
+          {project.repo && sync.quietError && (
             <button
-              className={`btn icon-only ${sync.quietError ? 'warn' : ''}`}
+              className="btn icon-only warn"
               disabled={sync.busy}
               onClick={() => void runSync()}
-              aria-label="Sync with GitHub"
-              title={
-                sync.busy
-                  ? 'Syncing with GitHub…'
-                  : sync.quietError
-                    ? `Auto-sync failed: ${sync.quietError}\nClick to sync now.`
-                    : `Sync with GitHub (syncs by itself every 2 minutes)\nLast synced ${relTime(project.lastSyncedAt)}`
-              }
+              aria-label="GitHub sync failed: sync now"
+              title={`Auto-sync with GitHub failed: ${sync.quietError}
+Click to try again.`}
             >
-              <Icon name="sync" size={16} className={sync.busy ? 'spin' : ''} />
+              <Icon name="alert" size={16} />
             </button>
           )}
-          <TimerButton db={db} projectId={projectId} setDb={setDb} />
-          <Dropdown
-            label={<Icon name="more" size={18} />}
-            className="btn icon-only"
-            title="More: sync with GitHub, status report, edit project"
-            width={260}
-          >
-            {(close) => (
-              <>
-                {project.repo && (
-                  <button
-                    role="menuitem"
-                    disabled={sync.busy}
-                    onClick={() => {
-                      close()
-                      void runSync()
-                    }}
-                  >
-                    <b>
-                      <Icon name="sync" size={15} /> {sync.busy ? 'Syncing…' : 'Sync with GitHub'}
-                    </b>
-                    <span>Two-way sync of bugs, features and milestones</span>
-                  </button>
-                )}
-                <button
-                  role="menuitem"
-                  onClick={() => {
-                    close()
-                    setReporting(true)
-                  }}
-                >
-                  <b>
-                    <Icon name="report" size={15} /> Status report
-                  </b>
-                  <span>For the customer: PDF, text or email</span>
-                </button>
-                <button
-                  role="menuitem"
-                  onClick={() => {
-                    close()
-                    setEditing(true)
-                  }}
-                >
-                  <b>
-                    <Icon name="edit" size={15} /> Edit project
-                  </b>
-                  <span>Name, customer, folder, repo</span>
-                </button>
-                {project.localPath && (
-                  <button
-                    role="menuitem"
-                    onClick={() => {
-                      close()
-                      void api.openFolder(project.localPath!)
-                    }}
-                  >
-                    <b>
-                      <Icon name="external" size={15} /> Open folder
-                    </b>
-                    <span>The project folder, in {api.platform === 'darwin' ? 'Finder' : 'File Explorer'}</span>
-                  </button>
-                )}
-                <button
-                  role="menuitem"
-                  onClick={() => {
-                    close()
-                    void archive(!project.archivedAt)
-                  }}
-                >
-                  <b>
-                    <Icon name="archive" size={15} /> {project.archivedAt ? 'Restore project' : 'Archive project'}
-                  </b>
-                  <span>{project.archivedAt ? 'Show it in the sidebar and dashboard again' : 'Hide it and close its terminals; nothing is lost'}</span>
-                </button>
-                <button
-                  role="menuitem"
-                  onClick={() => {
-                    close()
-                    remove()
-                  }}
-                >
-                  <b>
-                    <Icon name="trash" size={15} /> Delete project…
-                  </b>
-                  <span>Remove it from Vibeloft for good</span>
-                </button>
-              </>
-            )}
-          </Dropdown>
+          {/* The timer lives in the More menu; while it runs for this project the clock stays here so it can be stopped. */}
+          {timing && <TimerButton db={db} projectId={projectId} setDb={setDb} />}
           <span className="project-bar-sep" aria-hidden="true" />
           <AppTools ctx={ctx} />
         </div>
       </header>
 
       {sync.result && (
-        <div className={`notice ${sync.result.errors.length ? 'warn' : 'ok'}`} onClick={() => setSync({ busy: false })}>
-          Synced with GitHub: {sync.result.pulled} issues imported, {sync.result.created} created, {sync.result.updated} updated, {sync.result.milestones ?? 0} milestone changes.
-          {sync.result.errors.map((e) => (
-            <div key={e}>{e}</div>
-          ))}
+        <div className={`notice sync-notice ${sync.result.errors.length ? 'warn' : 'ok'}`}>
+          <div className="sync-notice-text">
+            Synced with GitHub: {sync.result.pulled} issues imported, {sync.result.created} created, {sync.result.updated} updated, {sync.result.milestones ?? 0} milestone changes.
+            {sync.result.errors.map((e) => (
+              <div key={e}>{e}</div>
+            ))}
+          </div>
+          <button className="icon-btn" title="Dismiss" aria-label="Dismiss" onClick={dismissSync}>
+            <Icon name="close" size={14} />
+          </button>
         </div>
       )}
       {project.archivedAt && (
@@ -425,8 +456,11 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
         </div>
       )}
       {sync.error && (
-        <div className="notice bad" onClick={() => setSync({ busy: false })}>
-          {sync.error}
+        <div className="notice bad sync-notice">
+          <div className="sync-notice-text">{sync.error}</div>
+          <button className="icon-btn" title="Dismiss" aria-label="Dismiss" onClick={dismissSync}>
+            <Icon name="close" size={14} />
+          </button>
         </div>
       )}
 

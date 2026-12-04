@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { KINDS, kindInfo } from '../kinds'
 import type { GhRepo, Project } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import { Icon, type IconName } from '../icons'
@@ -237,9 +238,11 @@ export function ProjectForm(props: {
     <>
       <Field label="Type">
         <select className="input" value={p.kind} onChange={(e) => set('kind', e.target.value as Project['kind'])}>
-          <option value="web">Web app (client + server)</option>
-          <option value="mobile">Mobile app (React Native)</option>
-          <option value="other">Other</option>
+          {KINDS.map((k) => (
+            <option key={k.id} value={k.id}>
+              {k.label} ({k.hint})
+            </option>
+          ))}
         </select>
       </Field>
       <Field label="Status">
@@ -297,7 +300,7 @@ export function ProjectForm(props: {
                 Detected settings
                 <span className="muted small">
                   {' '}
-                  · {p.kind === 'web' ? 'Web app' : p.kind === 'mobile' ? 'Mobile app' : 'Other'}
+                  · {kindInfo(p.kind).label}
                   {p.repo ? ` · ${p.repo}` : ' · no GitHub repository'}
                 </span>
               </summary>

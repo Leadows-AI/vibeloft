@@ -493,17 +493,26 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
       <div className="term-body">
         {list.length === 0 ? (
           <div className="term-empty">
-            <h3>Terminal for {project.name}</h3>
-            <p className="muted">
-              Opens in <code>{project.localPath}</code>. Run the full Claude Code CLI, a shell, or your dev server. Terminals keep running while you
-              switch projects.
-            </p>
+            <div className="term-empty-icon">
+              <Icon name="terminal" size={26} />
+            </div>
+            <div className="term-empty-head">
+              <h3>Terminal for {project.name}</h3>
+              <p className="muted">Run Claude Code, a shell or your dev server. Terminals keep running while you switch projects.</p>
+            </div>
+            <div className="term-empty-path" title={project.localPath ?? ''}>
+              <span className="muted">Opens in</span>
+              <code>{project.localPath}</code>
+            </div>
             {reopen.length > 0 && (
-              <p>
-                You had {reopen.length === 1 ? 'a Claude conversation' : `${reopen.length} Claude conversations`} open here: <b>{reopenNames.join(', ')}</b>
-              </p>
+              <div className="term-empty-reopen">
+                <Icon name="history" size={16} />
+                <span>
+                  You had {reopen.length === 1 ? 'a Claude conversation' : `${reopen.length} Claude conversations`} open here: <b>{reopenNames.join(', ')}</b>
+                </span>
+              </div>
             )}
-            <div className="row gap-s">
+            <div className="term-empty-actions">
               {reopen.length > 0 && (
                 <>
                   <button className="btn primary" onClick={() => void reopenAll()}>
@@ -524,16 +533,37 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
                 onClick={() => void startClaude('new')}
                 title="Start a new Claude Code conversation (fresh context)"
               >
-                <Icon name="plus" size={16} /> New conversation
+                <Icon name="sparkle" size={16} /> New conversation
               </button>
               <button className="btn" onClick={startShell}>
-                Open a shell
+                <Icon name="terminal" size={16} /> Open a shell
               </button>
             </div>
-            <p className="muted small">
-              <kbd>Shift+Enter</kbd> new line in Claude · <kbd>{api.platform === 'darwin' ? '⌘V' : 'Ctrl+V'}</kbd> pastes text or a screenshot · drop
-              files to insert their path · <kbd>{api.platform === 'darwin' ? '⌘F' : 'Ctrl+F'}</kbd> find · click a file path to open it
-            </p>
+            <div className="term-empty-tips">
+              <div className="term-empty-tips-title">Tips</div>
+              <ul>
+                <li>
+                  <kbd>Shift+Enter</kbd>
+                  <span>New line in Claude</span>
+                </li>
+                <li>
+                  <kbd>{api.platform === 'darwin' ? '⌘' : 'Ctrl+'}V</kbd>
+                  <span>Paste text or a screenshot</span>
+                </li>
+                <li>
+                  <kbd>{api.platform === 'darwin' ? '⌘' : 'Ctrl+'}F</kbd>
+                  <span>Find in the terminal</span>
+                </li>
+                <li>
+                  <kbd>Drop</kbd>
+                  <span>Drop files to insert their path</span>
+                </li>
+                <li>
+                  <kbd>Click</kbd>
+                  <span>Click a file path to open it</span>
+                </li>
+              </ul>
+            </div>
           </div>
         ) : (
           <div className={`term-panes ${split ? 'split' : ''}`}>

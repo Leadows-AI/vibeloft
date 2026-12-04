@@ -25,33 +25,102 @@ export async function updateAppWithClaude(ctx: AppCtx, link: ProjectLink, status
   ctx.go({ view: 'project', id: link.consumerId, tab: 'terminal' })
 }
 
-/** Chips under the project name: jump to a linked project. */
-export function LinkChips(props: { ctx: AppCtx; projectId: string }): ReactNode {
-  const { db } = props.ctx
+/** Popup: every link of this project, which way it goes, and whether the app is up to date. */
+export function LinkDetails(props: { ctx: AppCtx; projectId: string; onClose: () => void }): ReactNode {
+  const { db, setDb } = props.ctx
   const map = useLinkStatuses()
   const { uses, usedBy } = linksOf(db, props.projectId)
-  if (!uses.length && !usedBy.length) return null
-  const chip = (link: ProjectLink, otherId: string, label: string, pending: number): ReactNode => {
-    const other = db.projects.find((p) => p.id === otherId)
-    if (!other) return null
+  const name = (id: string): string => db.projects.find((p) => p.id === id)?.name ?? 'Missing project'
+  const me = name(props.projectId)
+  const go = (id: string, tab?: ProjectTab): void => {
+    props.onClose()
+    props.ctx.go({ view: 'project', id, ...(tab ? { tab } : {}) })
+  }
+  const row = (l: ProjectLink, thisUses: boolean): ReactNode => {
+    const st = map.get(l.id)
+    const n = pendingFor(st)
+    const otherId = thisUses ? l.providerId : l.consumerId
+    const app = name(l.consumerId)
     return (
-      <button
-        key={`${link.id}-${otherId}`}
-        className={`link-chip ${pending ? 'pending' : ''}`}
-        title={`${label} ${other.name}. Click to switch to it.`}
-        onClick={() => props.ctx.go({ view: 'project', id: otherId})}
-      >
-        <Icon name="link" size={13} /> {other.name}
-        <span className="link-chip-role">{label === 'Uses the API of' ? 'API' : 'app'}</span>
-        {pending > 0 && <span className="link-chip-count">{pending}</span>}
-      </button>
+      <div key={l.id} className="link-row">
+        <div className="link-row-head">
+          <span>
+            {thisUses ? 'Uses the API of ' : 'Its API is used by '}
+            <button className="link" onClick={() => go(otherId)}>
+              {name(otherId)}
+            </button>
+          </span>
+          <span className="muted small">{thisUses ? `${me} → ${name(otherId)}` : `${name(otherId)} → ${me}`}</span>
+        </div>
+        {st?.error ? (
+          <p className="bad-text small">{st.error}</p>
+        ) : n === 0 ? (
+          <p className="ok-text small">
+            <Icon name="check" size={13} /> {app} is up to date with the API{l.syncedAt ? ` (checked ${relTime(l.syncedAt)})` : ''}.
+          </p>
+        ) : (
+          <>
+            <p className="warn-text small">
+              The API changed in {n} commit{n === 1 ? '' : 's'} since {app} was last updated:
+            </p>
+            <ul className="link-commits">
+              {st!.commits.slice(0, 4).map((c) => (
+                <li key={c.hash}>
+                  <code>{c.hash}</code> {c.subject} <span className="muted">· {relTime(c.date)}</span>
+                </li>
+              ))}
+              {n > 4 && <li className="muted">…and {n - 4} more</li>}
+            </ul>
+            <div className="row gap-s wrap">
+              <button
+                className="btn small-btn primary"
+                onClick={() => {
+                  props.onClose()
+                  void updateAppWithClaude(props.ctx, l, st)
+                }}
+              >
+                <Icon name="sparkle" size={15} /> Update {app} with Claude
+              </button>
+              <button
+                className="btn small-btn"
+                onClick={async () => {
+                  setDb(await api.markLinkSynced(l.id))
+                  await refreshLinks([l.id])
+                }}
+              >
+                Mark up to date
+              </button>
+            </div>
+          </>
+        )}
+        <p className="muted small link-meta">
+          Watching {l.apiPaths.length ? l.apiPaths.join(', ') : `all of ${name(l.providerId)}`}
+          {l.envVar ? ` · address in ${l.envVar}` : ''}
+        </p>
+      </div>
     )
   }
   return (
-    <div className="link-chips">
-      {uses.map((l) => chip(l, l.providerId, 'Uses the API of', pendingFor(map.get(l.id))))}
-      {usedBy.map((l) => chip(l, l.consumerId, 'Provides the API for', pendingFor(map.get(l.id))))}
-    </div>
+    <Modal
+      title={`${me}: linked projects`}
+      onClose={props.onClose}
+      footer={
+        <>
+          <button className="btn" onClick={() => go(props.projectId, 'overview')} title="Add, edit or remove links in the Linked projects card">
+            Edit links
+          </button>
+          <div className="grow" />
+          <button className="btn primary" onClick={props.onClose}>
+            Close
+          </button>
+        </>
+      }
+    >
+      <div className="linked-card">
+        {uses.map((l) => row(l, true))}
+        {usedBy.map((l) => row(l, false))}
+      </div>
+    </Modal>
   )
 }
 

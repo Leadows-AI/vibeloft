@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { KINDS, kindInfo } from '../kinds'
 import { AppTools } from './AppTools'
 import { Icon } from '../icons'
 import type { ProjectKind, RepoInfo } from '../../../shared/types'
@@ -20,7 +21,7 @@ export function Dashboard({ ctx }: { ctx: AppCtx }): ReactNode {
   }, [db.projects.length])
 
   const projects = db.projects.filter(
-    (p) => (kind === 'all' || p.kind === kind) && (showDelivered || p.status !== 'delivered') && (showArchived || !p.archivedAt)
+    (p) => (kind === 'all' || kindInfo(p.kind).id === kind) && (showDelivered || p.status !== 'delivered') && (showArchived || !p.archivedAt)
   )
 
   const totals = useMemo(() => {
@@ -107,9 +108,13 @@ export function Dashboard({ ctx }: { ctx: AppCtx }): ReactNode {
 
       <div className="toolbar">
         <div className="segmented">
-          {(['all', 'web', 'mobile', 'other'] as const).map((k) => (
-            <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
-              {k === 'all' ? 'All' : k === 'web' ? 'Web' : k === 'mobile' ? 'Mobile' : 'Other'}
+          <button className={kind === 'all' ? 'on' : ''} onClick={() => setKind('all')}>
+            All
+          </button>
+          {/* Only the types in use, so the filter stays short. */}
+          {KINDS.filter((k) => db.projects.some((p) => kindInfo(p.kind).id === k.id)).map((k) => (
+            <button key={k.id} className={kind === k.id ? 'on' : ''} onClick={() => setKind(k.id)} title={k.label}>
+              {k.short}
             </button>
           ))}
         </div>

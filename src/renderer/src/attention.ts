@@ -15,6 +15,27 @@ export function setProjectWaiting(projectId: string, on: boolean): void {
   for (const l of listeners) l()
 }
 
+// Projects where Claude Code is working on a prompt right now.
+let working = new Set<string>()
+
+export function setWorkingProjects(next: Set<string>): void {
+  if (next.size === working.size && [...next].every((id) => working.has(id))) return
+  working = next
+  version++
+  for (const l of listeners) l()
+}
+
+export function useWorkingProjects(): Set<string> {
+  useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb)
+      return () => listeners.delete(cb)
+    },
+    () => version
+  )
+  return working
+}
+
 export function useWaitingProjects(): Set<string> {
   useSyncExternalStore(
     (cb) => {
