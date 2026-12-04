@@ -5653,3 +5653,346 @@ kbd {
 .dot[class*='kind-'] {
   background: var(--kind, var(--other));
 }
+
+/* ===== Team & trust: conversations, activity, team settings, Claude's access, privacy ===== */
+.usage-convos {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.usage-convos-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.usage-convos ul,
+.activity-day ul,
+.access-rules,
+.access-warnings,
+.team-diffs,
+.privacy-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.usage-convos li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--border);
+}
+.usage-convos li:last-child {
+  border-bottom: 0;
+}
+.usage-convo-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.usage-convo-cost {
+  min-width: 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.activity-days {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.activity-day-name {
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.activity-day li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  min-width: 0;
+}
+.activity-icon {
+  flex: none;
+}
+.activity-icon.commit {
+  color: var(--muted);
+}
+.activity-icon.claude {
+  color: var(--brand-green);
+}
+.activity-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+button.activity-text.link {
+  color: var(--text);
+}
+button.activity-text.link:hover {
+  color: var(--brand-green);
+}
+.activity-meta {
+  flex: none;
+  white-space: nowrap;
+}
+.activity-note,
+.access-note {
+  margin: 12px 0 0;
+}
+
+.team-settings-card .card-head .link,
+.access-card .card-head .pill {
+  white-space: nowrap;
+}
+.team-diffs {
+  margin: 4px 0 10px;
+}
+.team-diffs li {
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+.team-settings-card .notice,
+.access-card .access-actions {
+  margin-top: 10px;
+}
+
+.access-warnings {
+  margin: 6px 0 4px;
+}
+.access-warnings li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 0;
+}
+.access-warnings svg {
+  flex: none;
+  margin-top: 2px;
+}
+.access-details {
+  margin-top: 8px;
+  grid-template-columns: 150px 1fr;
+}
+.privacy-details {
+  grid-template-columns: 170px 1fr;
+}
+.access-row {
+  display: contents;
+}
+.access-rules {
+  grid-column: 1 / -1;
+  margin: -2px 0 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.access-rules li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+.access-details dd code + code {
+  margin-left: 6px;
+}
+
+.prompt-chip.team {
+  border-color: color-mix(in srgb, var(--brand-green) 45%, var(--border));
+}
+.prompt-chip.team svg {
+  vertical-align: -1px;
+  color: var(--brand-green);
+}
+.handoff-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+.privacy-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.privacy-list li {
+  padding: 5px 0;
+  line-height: 1.5;
+}
+.privacy-details dd {
+  line-height: 1.5;
+}
+
+/* ---------- Learn: lessons, glossary, learning mode ---------- */
+.learn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.learn-card {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  text-align: left;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: inherit;
+}
+.learn-card:hover {
+  border-color: var(--brand-green);
+}
+.learn-num {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 600;
+  background: var(--panel-2);
+}
+.learn-card.done .learn-num {
+  background: var(--brand-green);
+  color: #fff;
+}
+.learn-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.learn-bar {
+  display: block;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--panel-2);
+  overflow: hidden;
+  margin-top: 3px;
+}
+.learn-bar span {
+  display: block;
+  height: 100%;
+  background: var(--brand-green);
+}
+.learn-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.learn-title {
+  margin: 6px 0 8px;
+}
+.learn-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.learn-steps li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.learn-steps li > div {
+  flex: 1;
+  min-width: 0;
+}
+.learn-steps p {
+  margin: 2px 0 6px;
+  color: var(--muted);
+}
+.learn-steps .help-check {
+  margin-top: 1px;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  color: #fff;
+}
+.learn-steps .help-check:disabled {
+  cursor: default;
+}
+.learn-steps li.done .help-check {
+  background: var(--brand-green);
+  border-color: var(--brand-green);
+}
+.learn-steps li.done b {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.learn-next {
+  margin-top: 12px;
+}
+.glossary-toggle h4 {
+  margin: 0;
+}
+.glossary-group {
+  margin-top: 8px;
+}
+.glossary {
+  margin: 0;
+}
+.glossary > div {
+  padding: 6px 6px;
+  border-radius: 6px;
+}
+.glossary > div.focus {
+  background: color-mix(in srgb, var(--brand-green) 14%, transparent);
+}
+.glossary dt {
+  font-weight: 600;
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+.glossary dd {
+  margin: 1px 0 0;
+  color: var(--muted);
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+.term {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+  cursor: help;
+}
+.learn-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.learn-mode {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.learn-mode.on {
+  border-color: var(--brand-green);
+  background: color-mix(in srgb, var(--brand-green) 8%, transparent);
+}
+.learn-mode input {
+  margin-top: 3px;
+}
+.learn-mode > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

@@ -179,6 +179,8 @@ export interface Settings {
   uiFg?: string | null
   /** One-click prompts in the Terminal (defaults are used when unset). */
   quickPrompts?: QuickPrompt[]
+  /** Learning mode for new Claude Code conversations: 'explain' = Claude explains as it works, 'teach' = it also leaves small parts for you to write. Unset = off. */
+  learningMode?: 'off' | 'explain' | 'teach'
 }
 
 export interface QuickPrompt {
@@ -375,6 +377,37 @@ export interface ClaudeUsage {
   byModel: { model: string; costUsd: number }[]
   /** Part of the all-time cost from conversations started in VS Code. */
   editorShareUsd: number
+  /** Each conversation's cost, most recently used first (up to 50). */
+  sessions: { id: string; title: string | null; costUsd: number; tokens: number; replies: number; firstDate: string; lastDate: string }[]
+}
+
+/** Team settings kept in the repository (.vibeloft/project.json): shared through git, never secrets. */
+export interface TeamSettings {
+  version: 1
+  project?: { kind?: ProjectKind; description?: string; figmaUrl?: string | null; techStack?: string[] }
+  /** Projects this one uses the API of, by GitHub repository ("owner/name"). */
+  links?: { uses: string; apiPaths: string[]; envVar?: string }[]
+  /** Quick prompts everyone on the team gets in the terminal's Prompts bar. */
+  prompts?: { label: string; text: string }[]
+}
+
+export type AccessScope = 'user' | 'project' | 'local' | 'managed'
+
+/** What Claude Code may do in a project, read from its settings files. */
+export interface ClaudeAccess {
+  /** Claude Code's permission mode: default, acceptEdits, plan or bypassPermissions. */
+  mode: string
+  modeScope: AccessScope | null
+  bypassDisabled: boolean
+  sources: { scope: AccessScope; path: string; exists: boolean; valid: boolean }[]
+  rules: { kind: 'allow' | 'ask' | 'deny'; rule: string; scope: AccessScope }[]
+  hooks: { event: string; count: number; scope: AccessScope }[]
+  dirs: { path: string; scope: AccessScope }[]
+  mcp: { name: string; kind: string; scope: 'user' | 'project' | 'local' }[]
+  warnings: string[]
+  hasMcpFile: boolean
+  /** Auto mode's own settings, when any file sets them: extra rules its safety check blocks or asks about. */
+  autoMode: { scope: AccessScope; softDeny: number } | null
 }
 
 /** An APK built from a mobile project. */
@@ -576,6 +609,11 @@ export interface VibeApi {
   onTermHook(cb: (e: ClaudeHookEvent) => void): () => void
   /** Claude Code tokens and cost in this project (from Claude Code's own files). */
   claudeUsage(projectId: string): Promise<ClaudeUsage>
+  /** The repository's .vibeloft/project.json, or null when it has none. */
+  teamRead(projectId: string): Promise<TeamSettings | null>
+  teamWrite(projectId: string, team: TeamSettings): Promise<TeamSettings>
+  /** What Claude Code may do in the project (permission mode, rules, MCP servers, hooks). */
+  claudeAccess(projectId: string): Promise<ClaudeAccess>
   // Mobile app helpers (Android)
   mobileInfo(projectId: string): Promise<MobileInfo | null>
   /** target "phone": only the connected phone's CPU type (much faster); "all": every CPU type. */

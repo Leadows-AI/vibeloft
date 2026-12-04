@@ -133,7 +133,7 @@ pub fn create(project_id: &str, opts: Value) -> Res {
         // start of every session with "No, exit" as the default answer, so
         // pressing Enter quits Claude and your message lands in the shell.
         let (rest, dirs) = take_add_dirs(c);
-        if let Some(settings) = hooks::hook_settings_for(&id, &dirs) {
+        if let Some(settings) = hooks::hook_settings_for(&id, &dirs, hooks::output_style(db["settings"]["learningMode"].as_str().unwrap_or_default())) {
             command = Some(format!("claude --settings {}{}", quote(&settings), &rest[6..]));
         }
     }

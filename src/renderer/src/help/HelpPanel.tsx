@@ -6,6 +6,7 @@ import { api } from '../ui'
 import { markDone, useProgress } from './progress'
 import { guideText, SCREEN_NAMES, TOPICS, type HelpTopic, type Screen, type TourId } from './topics'
 import { TOURS } from './tours'
+import { GlossarySection, LearnSection } from './Learn'
 
 // Help & tour: ask a question in your own words (Claude answers from the
 // guide), guided tours, topics for the screen you're on, search, and a
@@ -36,7 +37,17 @@ function parseAnswer(raw: string): { text: string; tours: TourId[]; topics: stri
   return { text: keep.join('\n').trim(), tours, topics }
 }
 
-export function HelpPanel(props: { ctx: AppCtx; screen: Screen; onClose: () => void; startTour: (id: TourId) => void }): ReactNode {
+export function HelpPanel(props: {
+  ctx: AppCtx
+  screen: Screen
+  /** The open project, if any (lessons act on it). */
+  projectId: string | null
+  /** A glossary word to show (from a <Term> click). */
+  term: string | null
+  onClose: () => void
+  startTour: (id: TourId) => void
+  onPractice: () => void
+}): ReactNode {
   const { db, theme } = props.ctx
   const [q, setQ] = useState('')
   const [answers, setAnswers] = useState<Answer[]>([])
@@ -81,9 +92,14 @@ export function HelpPanel(props: { ctx: AppCtx; screen: Screen; onClose: () => v
     { label: 'Track some time', done: db.timeEntries.length > 0, hint: 'Open the More menu in a project’s header and choose Start timer.' }
   ]
   const doneCount = checklist.filter((c) => c.done).length
+  const openTopic = (id: string): void => {
+    setSearch('')
+    setOpen(id)
+    setTimeout(() => document.getElementById(`help-topic-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 30)
+  }
 
   const topicView = (t: HelpTopic): ReactNode => (
-    <div key={t.id} className={`help-topic ${open === t.id ? 'open' : ''}`}>
+    <div key={t.id} id={`help-topic-${t.id}`} className={`help-topic ${open === t.id ? 'open' : ''}`}>
       <button className="help-topic-head" onClick={() => setOpen(open === t.id ? null : t.id)} aria-expanded={open === t.id}>
         <span>{t.title}</span>
         <span className="muted">{open === t.id ? '−' : '+'}</span>
@@ -149,11 +165,7 @@ export function HelpPanel(props: { ctx: AppCtx; screen: Screen; onClose: () => v
                         <button
                           key={id}
                           className="btn small-btn"
-                          onClick={() => {
-                            setSearch('')
-                            setOpen(id)
-                            document.getElementById(`help-all`)?.scrollIntoView({ block: 'start' })
-                          }}
+                          onClick={() => openTopic(id)}
                         >
                           {TOPICS.find((t) => t.id === id)?.title}
                         </button>
@@ -165,6 +177,8 @@ export function HelpPanel(props: { ctx: AppCtx; screen: Screen; onClose: () => v
             </div>
           ))}
         </section>
+
+        <LearnSection ctx={props.ctx} projectId={props.projectId} startTour={props.startTour} openTopic={openTopic} onPractice={props.onPractice} />
 
         <section>
           <h4>Guided tours</h4>
@@ -191,6 +205,8 @@ export function HelpPanel(props: { ctx: AppCtx; screen: Screen; onClose: () => v
           {search.trim() && found.length === 0 && <p className="muted small">Nothing found. Try asking above in your own words.</p>}
           {(search.trim() ? found : TOPICS.filter((t) => !here.includes(t))).map(topicView)}
         </section>
+
+        <GlossarySection focus={props.term} />
 
         <section>
           <h4>

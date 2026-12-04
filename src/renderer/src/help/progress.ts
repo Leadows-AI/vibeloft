@@ -15,9 +15,22 @@ try {
 const listeners = new Set<() => void>()
 let version = 0
 
-export function markDone(key: ProgressKey): void {
+/** A lesson step you ticked yourself (see lessons.ts). */
+export type StepKey = `lesson:${string}`
+
+export function markDone(key: ProgressKey | StepKey): void {
   if (done.has(key)) return
   done.add(key)
+  save()
+}
+
+/** Tick or untick a lesson step. */
+export function toggleStep(key: StepKey): void {
+  if (!done.delete(key)) done.add(key)
+  save()
+}
+
+function save(): void {
   version++
   try {
     localStorage.setItem(KEY, JSON.stringify([...done]))

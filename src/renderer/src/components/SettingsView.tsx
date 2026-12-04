@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { PrivacyPanel } from './PrivacyPanel'
 import { AppTools } from './AppTools'
 import { Icon, type IconName } from '../icons'
 import mark from '../assets/vibeloft-mark.svg'
@@ -18,12 +19,13 @@ const MODELS = [
   { id: 'claude-fable-5-2', label: 'Claude Fable 5.2 (most capable)' }
 ]
 
-type SettingsTab = 'appearance' | 'setup' | 'work' | 'updates' | 'about'
+type SettingsTab = 'appearance' | 'setup' | 'work' | 'updates' | 'privacy' | 'about'
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'appearance', label: 'Appearance' },
   { id: 'setup', label: 'Setup' },
   { id: 'work', label: 'Editor' },
   { id: 'updates', label: 'Updates' },
+  { id: 'privacy', label: 'Privacy & data' },
   { id: 'about', label: 'About Leadows' }
 ]
 
@@ -96,6 +98,12 @@ function StatusTiles(props: {
     </div>
   )
 }
+
+const LEARNING_MODES: { id: 'off' | 'explain' | 'teach'; label: string; text: string }[] = [
+  { id: 'off', label: 'Off', text: 'Claude just does the work and tells you briefly what changed.' },
+  { id: 'explain', label: 'Explain as it works', text: 'Claude adds short “insights”: why it chose an approach, what a piece of code does, the words it uses.' },
+  { id: 'teach', label: 'Teach me', text: 'Like Explain, and Claude leaves small, marked parts (TODO(human)) for you to write yourself, then reviews them.' }
+]
 
 export function SettingsView({ ctx }: { ctx: AppCtx }): ReactNode {
   const { db, setDb } = ctx
@@ -308,6 +316,25 @@ export function SettingsView({ ctx }: { ctx: AppCtx }): ReactNode {
                     </select>
                   </Field>
                 </section>
+                <section className="card">
+                  <h3>Learning mode</h3>
+                  <Field
+                    label="While Claude works"
+                    hint="For new Claude Code conversations Vibeloft opens (conversations already running keep their style). Uses Claude Code’s built-in Explanatory and Learning output styles; inside a conversation, /output-style switches it."
+                  >
+                    <div className="learn-modes">
+                      {LEARNING_MODES.map((m) => (
+                        <label key={m.id} className={`learn-mode ${(s.learningMode ?? 'off') === m.id ? 'on' : ''}`}>
+                          <input type="radio" name="learningMode" checked={(s.learningMode ?? 'off') === m.id} onChange={() => save({ learningMode: m.id })} />
+                          <span>
+                            <b>{m.label}</b>
+                            <span className="muted small">{m.text}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </Field>
+                </section>
               </>
             )}
             {setupTab === 'github' && (
@@ -357,6 +384,7 @@ export function SettingsView({ ctx }: { ctx: AppCtx }): ReactNode {
             <UpdatesCard auto={s.autoUpdate !== false} setAuto={(autoUpdate) => save({ autoUpdate })} />
           </>
         )}
+        {tab === 'privacy' && <PrivacyPanel />}
         {tab === 'about' && <AboutLeadows />}
       </div>
     </div>

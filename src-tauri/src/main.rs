@@ -23,6 +23,7 @@ mod plugins;
 mod reports;
 mod setup;
 mod store;
+mod team;
 mod templates;
 mod terminals;
 mod updater;
@@ -43,6 +44,7 @@ const HANDLERS: &[Handler] = &[
     fonts::handle,
     reports::handle,
     templates::handle,
+    team::handle,
     updater::handle,
     git::handle,
     gitops::handle,

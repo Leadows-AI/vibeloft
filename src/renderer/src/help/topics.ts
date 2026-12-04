@@ -1,3 +1,5 @@
+import { glossaryText } from './glossary'
+
 // Vibeloft's built-in guide. Each topic is short and task-focused; `screens`
 // says where it's most relevant (shown first in the help panel there), and the
 // same text is what "Ask Vibeloft" answers from.
@@ -260,6 +262,20 @@ Cost is at Anthropic's API prices and matches Claude Code's own \`/cost\`. On a 
     body: `**Settings** has the light/dark theme, the **interface and code fonts** (type any family from fonts.google.com; it's downloaded once and works offline), format-on-save and **updates** (Appearance, Editor and Updates tabs). The **Setup** tab has three parts: **Setup check** (what's installed on this computer), **Claude Code** (your Claude account: see who's signed in, switch or sign out; and the **Claude model** used everywhere in Vibeloft) and **GitHub** (your GitHub accounts and the default projects folder). The tiles at the top open the right part.`
   },
   {
+    id: 'privacy',
+    title: 'Privacy: what stays on your computer and what is sent',
+    screens: ['settings'],
+    keywords: 'privacy data telemetry analytics tracking secrets env upload send anthropic github local offline security',
+    body: `**Settings › Privacy & data** lists it all. Your Vibeloft data (projects, bugs, time, settings) stays on this computer, and Vibeloft sends no analytics or crash reports. Values in \`.env\` files are never put in prompts, reports or the team settings file. What you do in Claude terminals goes to Anthropic through your own Claude Code sign-in; Claude Code can read project files, including \`.env\`, unless you block it with a deny rule such as \`Read(./.env)\` (the **Claude's access** card shows what it may do). GitHub features go through the GitHub CLI; the update check asks GitHub for new releases; Google Fonts are downloaded only when you pick one.`
+  },
+  {
+    id: 'team-trust',
+    title: 'Working as a team: team settings, team prompts, hand-off, activity and Claude’s access',
+    screens: ['project:overview', 'project:terminal'],
+    keywords: 'team teammate share shared settings repo vibeloft project.json prompts hand off handoff activity cost conversation access permissions mcp hooks safety',
+    body: `On a project's **Overview**: **Team settings** saves the project's type, Figma link, linked projects and team prompts to \`.vibeloft/project.json\`; commit it and teammates get them when they clone (**Apply from repo** takes the repo's version). **Team prompts** show in everyone's **Prompts** bar in the Terminal tab. **Activity** lists recent commits (with who made them) and Claude conversations (with what each cost) by day; **Claude usage** also lists each conversation's cost. **Claude's access** shows what Claude Code may do in the project: its permission mode, the rules that allow, ask or block actions, MCP tools, hooks and extra folders, with warnings for risky settings. In the Terminal tab, **Hand off** asks Claude to write a note (goal, changes, decisions, next steps) to \`docs/handoffs/\` for a teammate.`
+  },
+  {
     id: 'plugins',
     title: 'Claude Code Plugins: browse and install plugins',
     screens: ['plugins'],
@@ -279,10 +295,21 @@ Cost is at Anthropic's API prices and matches Claude Code's own \`/cost\`. On a 
     screens: ['dashboard', 'settings'],
     keywords: 'help f1 tour assist question',
     body: `Press **F1** or click **? Help & tour** in the sidebar. Ask a question in your own words, open a guided **tour**, or read the topics for the screen you're on. The **Getting started** checklist ticks itself off as you try each feature.`
+  },
+  {
+    id: 'learn',
+    title: 'Learn to build: lessons, Learning mode and the glossary',
+    screens: ['dashboard', 'settings', 'project:terminal'],
+    keywords: 'learn lesson beginner tutorial course practice explain teach learning mode output style glossary words meaning new to coding',
+    body: `**Lessons** (Help › Learn by building): five short, hands-on lessons: Your first app, Make your first change, Fix a bug with Claude, Git and GitHub basics, and Put your app online. Lesson 1 creates a **practice app** from the web template, a safe place to break things. Each step has a button that does it (asks Claude, opens a tab, starts a tour); many tick themselves off, and you can tick the others yourself.
+
+**Learning mode** (Settings › Claude): **Explain as it works** has Claude add short insights about why it did something and what the code does; **Teach me** also leaves small, marked parts (TODO(human)) for you to write. It applies to new Claude conversations, using Claude Code's built-in Explanatory and Learning output styles. While it's on, an **Explain** button in the Terminal's Prompts bar asks Claude to explain its last change in plain words.
+
+**Glossary** (bottom of Help): plain-language meanings of words like commit, branch, pull request, MCP, tokens and deploy. Words with a dotted underline in Vibeloft show their meaning on hover; click one to open it in the glossary.`
   }
 ]
 
 /** The whole guide as text, for "Ask Vibeloft". */
 export function guideText(): string {
-  return TOPICS.map((t) => `## [${t.id}] ${t.title}\n${t.body}`).join('\n\n')
+  return TOPICS.map((t) => `## [${t.id}] ${t.title}\n${t.body}`).join('\n\n') + '\n\n' + glossaryText()
 }

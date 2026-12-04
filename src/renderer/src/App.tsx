@@ -54,10 +54,12 @@ export interface AppCtx {
 export default function App(): ReactNode {
   const [db, setDb] = useState<Database | null>(null)
   const [route, setRoute] = useState<Route>({ view: 'dashboard' })
-  const [creating, setCreating] = useState(false)
+  /** The New Project form; 'practice' opens it ready to make a practice app (Learn). */
+  const [creating, setCreating] = useState<boolean | 'practice'>(false)
   const [switching, setSwitching] = useState(false)
   const [linksFor, setLinksFor] = useState<string | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [helpTerm, setHelpTerm] = useState<string | null>(null)
   const [tour, setTour] = useState<TourId | null>(null)
   const [welcome, setWelcome] = useState(false)
   // Is everything needed installed and signed in? (null: still checking)
@@ -177,6 +179,15 @@ export default function App(): ReactNode {
     }
     window.addEventListener('vibeloft:goto-terminal', onGoto)
     return () => window.removeEventListener('vibeloft:goto-terminal', onGoto)
+  }, [])
+  // A <Term> click opens the help panel's glossary at that word.
+  useEffect(() => {
+    const onTerm = (e: Event): void => {
+      setHelpTerm((e as CustomEvent<{ id?: string }>).detail?.id ?? null)
+      setHelpOpen(true)
+    }
+    window.addEventListener('vibeloft:glossary', onTerm)
+    return () => window.removeEventListener('vibeloft:glossary', onTerm)
   }, [])
   const newProject = useCallback(() => setCreating(true), [])
 
@@ -443,7 +454,18 @@ export default function App(): ReactNode {
       {linksFor && db.projects.some((p) => p.id === linksFor) && <LinkDetails ctx={ctx} projectId={linksFor} onClose={() => setLinksFor(null)} />}
       {helpOpen && (
         <Suspense fallback={null}>
-          <HelpPanel ctx={ctx} screen={screen} onClose={() => setHelpOpen(false)} startTour={startTour} />
+          <HelpPanel
+            ctx={ctx}
+            screen={screen}
+            projectId={activeProject}
+            term={helpTerm}
+            onClose={() => {
+              setHelpOpen(false)
+              setHelpTerm(null)
+            }}
+            startTour={startTour}
+            onPractice={() => setCreating('practice')}
+          />
         </Suspense>
       )}
       {tour && (
@@ -542,6 +564,7 @@ export default function App(): ReactNode {
       {creating && (
         <ProjectForm
           ctx={ctx}
+          practice={creating === 'practice'}
           onClose={() => setCreating(false)}
           onSaved={(id, tab) => {
             setCreating(false)
