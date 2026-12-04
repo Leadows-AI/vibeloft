@@ -36,7 +36,7 @@ export const SCREEN_NAMES: Record<Screen, string> = {
   timeline: 'Deliveries',
   customers: 'Customers',
   settings: 'Settings',
-  plugins: 'Plugins',
+  plugins: 'Claude Code Plugins',
   'project:overview': 'a project’s Overview tab',
   'project:board': 'a project’s Features & bugs tab',
   'project:timeline': 'a project’s Timeline tab',
@@ -193,7 +193,7 @@ Optionally pick a customer. If something required is missing, the reason shows n
     title: 'Features & bugs',
     screens: ['project:board', 'project:overview'],
     keywords: 'features bugs board issues github sync priority status',
-    body: `The **Features & bugs** tab is a board of the project's work (Backlog, To do, In progress, Done). Click **+ Bug** or **+ Feature** to add a bug or feature, drag cards between columns, and use **Claude** on a card to plan or fix it. **⋯ → Sync with GitHub** in the project header syncs items with the repo's GitHub Issues both ways. Open a card to **reply** to it: replies become comments on its GitHub issue, and comments made on GitHub show up as replies. Paste a screenshot (Ctrl+V) into the description or a reply, or click **+ Image**, to attach it; images upload to the issue on the next sync (this needs GitHub CLI 2.103 or newer; **Settings › Setup** offers the update).`
+    body: `The **Features & bugs** tab is a board of the project's work (Backlog, To do, In progress, Done). Click **+ Bug** or **+ Feature** to add a bug or feature, drag cards between columns, and use **Claude** on a card to plan or fix it. **More → Sync with GitHub** in the project header syncs items with the repo's GitHub Issues both ways. Open a card to **reply** to it: replies become comments on its GitHub issue, and comments made on GitHub show up as replies. Paste a screenshot (Ctrl+V) into the description or a reply, or click **+ Image**, to attach it; images upload to the issue on the next sync (this needs GitHub CLI 2.103 or newer; **Settings › Setup** offers the update).`
   },
   {
     id: 'github-accounts',
@@ -201,7 +201,7 @@ Optionally pick a customer. If something required is missing, the reason shows n
     screens: ['settings', 'project:overview', 'project:board'],
     keywords: 'github account accounts several multiple second work personal client switch default sign in login token',
     body: `Vibeloft can use more than one GitHub account. Open **Settings → Setup → GitHub** and click **Add account**. Your accounts already there stay signed in. GitHub approves the new sign-in as whoever is signed in to your browser, so pick how to do it: **Use my browser** (switch to the other account on github.com first: your picture › Switch account or Add account), or **Use a private window** (copy the link and code into a private window and sign in there). If GitHub signs in an account you already have, Vibeloft tells you, and nothing changes. The account marked **Default** is used by every project unless you pick another; **Make default** changes it.
-To give a project its own account, open the project's **⋯ → Edit project** and choose a **GitHub account**. That project's issue sync, Team card, push, pull and terminals (including \`gh\` and \`git\` run by Claude Code there) then act as that account. When you clone from GitHub or start fresh with a new repo, pick the account in the same dialog. Accounts are kept by the GitHub CLI (version 2.40 or newer); Vibeloft never saves a token. For a project with its own account, GitHub SSH remotes are used over HTTPS, since an SSH key belongs to one account.`
+To give a project its own account, open the project's **More → Edit project** (or click the pencil next to its name) and choose a **GitHub account**. That project's issue sync, Team card, push, pull and terminals (including \`gh\` and \`git\` run by Claude Code there) then act as that account. When you clone from GitHub or start fresh with a new repo, pick the account in the same dialog. Accounts are kept by the GitHub CLI (version 2.40 or newer); Vibeloft never saves a token. For a project with its own account, GitHub SSH remotes are used over HTTPS, since an SSH key belongs to one account.`
   },
   {
     id: 'deliveries',
@@ -215,14 +215,14 @@ To give a project its own account, open the project's **⋯ → Edit project** a
     title: 'Track time',
     screens: ['project:time', 'customers'],
     keywords: 'time timer hours billing rate tracking',
-    body: `Click **Start timer** in a project's header; the running timer shows in the sidebar from anywhere. The **Time** tab lists entries by day and lets you add or edit them.`
+    body: `Open the **More** menu in a project's header and choose **Start timer**; the running timer shows in the sidebar from anywhere. The **Time** tab lists entries by day and lets you add or edit them.`
   },
   {
     id: 'reports',
     title: 'Customer status reports',
     screens: ['customers', 'project:overview'],
     keywords: 'report pdf customer status email summary',
-    body: `Click **⋯ → Status report** in a project's header, or **Status report** on a customer card for all their projects. Pick what to include; Claude can write a friendly summary paragraph. Save as **PDF**, copy as text, or open an email.`
+    body: `Click **More → Status report** in a project's header, or **Status report** on a customer card for all their projects. Pick what to include; Claude can write a friendly summary paragraph. Save as **PDF**, copy as text, or open an email.`
   },
   {
     id: 'preview',
@@ -259,10 +259,10 @@ Cost is at Anthropic's API prices and matches Claude Code's own \`/cost\`. On a 
   },
   {
     id: 'plugins',
-    title: 'Plugins: browse and install Claude Code plugins',
+    title: 'Claude Code Plugins: browse and install plugins',
     screens: ['plugins'],
     keywords: 'plugin plugins marketplace install uninstall remove enable disable update skills agents commands mcp extensions',
-    body: `**Plugins** (in the sidebar) lists every Claude Code plugin your marketplaces offer. **Discover** lets you search, filter by marketplace or category and sort by installs; **Install** adds a plugin **for you** (all projects) or **in one project** (saved in the project's \`.claude/settings.json\`, so teammates get it too): pick which with the **Install** menu. **Installed** shows what Claude Code has, where you can turn plugins off and on, update or remove them. **Refresh** fetches the latest catalog and **+ Marketplace** adds another one (owner/repo or a URL). Start a new Claude Code session (or run /reload-plugins) after a change.`
+    body: `**Claude Code Plugins** (in the sidebar) lists every Claude Code plugin your marketplaces offer. **Discover** lets you search, filter by marketplace or category and sort by installs; **Install** adds a plugin **for you** (all projects) or **in one project** (saved in the project's \`.claude/settings.json\`, so teammates get it too): pick which with the **Install** menu. **Installed** shows what Claude Code has, where you can turn plugins off and on, update or remove them. **Refresh** fetches the latest catalog and **+ Marketplace** adds another one (owner/repo or a URL). Start a new Claude Code session (or run /reload-plugins) after a change.`
   },
   {
     id: 'updates',

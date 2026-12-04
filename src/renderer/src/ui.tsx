@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { kindInfo } from './kinds'
 import { Icon } from './icons'
 import type { Database, Milestone, Project, WorkItem } from '../../shared/types'
 
@@ -108,8 +109,12 @@ export function Field(props: { label: string; children: ReactNode; hint?: string
 }
 
 export function KindBadge({ kind }: { kind: Project['kind'] }): ReactNode {
-  const label = kind === 'web' ? 'Web' : kind === 'mobile' ? 'Mobile' : 'Other'
-  return <span className={`badge kind-${kind}`}>{label}</span>
+  const k = kindInfo(kind)
+  return (
+    <span className={`badge kind kind-${k.id}`} title={k.label}>
+      {k.short}
+    </span>
+  )
 }
 
 export function Empty(props: { title: string; text?: string; action?: ReactNode }): ReactNode {

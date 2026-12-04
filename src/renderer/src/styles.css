@@ -35,6 +35,15 @@
   --web: #8cc297;
   --mobile: #8bb7e6;
   --other: #9aa0a8;
+  --kind-web: var(--web);
+  --kind-website: #e0a96d;
+  --kind-mobile: var(--mobile);
+  --kind-desktop: #b49ce8;
+  --kind-api: #6cc7c0;
+  --kind-library: #d8c06a;
+  --kind-cli: #c3c9d1;
+  --kind-ai: #e88fb4;
+  --kind-other: var(--other);
   --term-bg: #111418;
   --term-fg: #ede8de;
   /* The theme's own background and text, for interface colours picked in Settings (fonts.ts). */
@@ -72,6 +81,15 @@
   --web: #3a6b44;
   --mobile: #2f6aa3;
   --other: #625c51;
+  --kind-web: var(--web);
+  --kind-website: #9a5a1c;
+  --kind-mobile: var(--mobile);
+  --kind-desktop: #6a4bb0;
+  --kind-api: #1f7a73;
+  --kind-library: #7d6614;
+  --kind-cli: #4c5560;
+  --kind-ai: #a8336a;
+  --kind-other: var(--other);
   --term-bg: #fffdf8;
   --term-fg: #14171c;
   --theme-bg: #f6f1e7;
@@ -192,6 +210,12 @@ code {
   border-radius: 8px;
   color: var(--muted);
 }
+.nav-item > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .nav-item:hover {
   background: var(--panel-2);
   color: var(--text);
@@ -249,6 +273,102 @@ code {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Sidebar: foldable customer groups, Pinned and Recent, pin toggle, "working" dot. */
+button.project-group-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  border-radius: 6px;
+  cursor: pointer;
+}
+button.project-group-name:hover {
+  color: var(--text);
+  background: var(--panel-2);
+}
+.project-group-name svg {
+  flex: none;
+  opacity: 0.8;
+}
+.project-group-name.static {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-weight: 700;
+  font-size: calc(10px * var(--ui-scale, 1));
+}
+.project-group-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.project-group-count {
+  flex: none;
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--panel-2);
+  text-align: center;
+  font-size: calc(10.5px * var(--ui-scale, 1));
+}
+.project-group.pinned,
+.project-group.recent {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.project-group.folded {
+  margin-bottom: 4px;
+}
+/* Projects sit indented under their customer; sub-projects step in further. */
+.project-group .project-link {
+  padding-left: calc(10px + var(--depth, 0) * 15px);
+}
+.project-group:not(.pinned):not(.recent) .project-link {
+  padding-left: calc(26px + var(--depth, 0) * 15px);
+}
+.project-pin {
+  flex: none;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 4px;
+  color: var(--muted);
+  opacity: 0;
+  cursor: pointer;
+}
+.project-link:hover .project-pin,
+.project-pin:focus-visible {
+  opacity: 0.7;
+}
+.project-pin:hover {
+  opacity: 1;
+  color: var(--brand-green);
+  background: var(--panel);
+}
+.project-pin.on {
+  opacity: 1;
+  color: var(--brand-green);
+}
+.project-group:not(.pinned) .project-pin.on {
+  opacity: 0;
+}
+.project-group:not(.pinned) .project-link:hover .project-pin.on {
+  opacity: 1;
+}
+.working-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand-green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-green) 25%, transparent);
+  animation: working-pulse 1.4s ease-in-out infinite;
+}
 .project-link {
   display: flex;
   align-items: center;
@@ -279,6 +399,22 @@ code {
   height: 7px;
   border-radius: 50%;
   flex: none;
+}
+.project-kind {
+  flex: none;
+  display: inline-flex;
+  width: 16px;
+  justify-content: center;
+  opacity: 0.9;
+}
+.project-kind.kind-web {
+  color: var(--web);
+}
+.project-kind.kind-mobile {
+  color: var(--mobile);
+}
+.project-kind.kind-other {
+  color: var(--other);
 }
 .dot.kind-web {
   background: var(--web);
@@ -1466,6 +1602,14 @@ textarea.input {
   padding: 4px 10px;
   font-size: calc(13px * var(--ui-scale, 1));
 }
+.sidebar-new {
+  padding: 1px 8px;
+  font-size: calc(11px * var(--ui-scale, 1));
+  white-space: nowrap;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+}
 .small-select {
   width: auto;
   padding: 4px 8px;
@@ -1492,16 +1636,116 @@ textarea.input {
 }
 .term-empty {
   margin: auto;
-  max-width: 560px;
+  width: min(600px, 100%);
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 40px 20px;
+  gap: 18px;
+  padding: 40px 24px;
 }
 .term-empty p {
   margin: 0;
+}
+.term-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  color: var(--brand-green);
+  background: color-mix(in srgb, var(--brand-green) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-green) 35%, transparent);
+}
+.term-empty-head h3 {
+  margin: 0 0 6px;
+  font-size: calc(19px * var(--ui-scale, 1));
+}
+.term-empty-head p {
+  line-height: 1.5;
+}
+.term-empty-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+.term-empty-path code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  padding: 0;
+}
+.term-empty-reopen {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  text-align: left;
+  background: color-mix(in srgb, var(--brand-green) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-green) 30%, transparent);
+}
+.term-empty-reopen svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--brand-green);
+}
+.term-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.term-empty-tips {
+  width: 100%;
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.term-empty-tips-title {
+  margin-bottom: 10px;
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.term-empty-tips ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 6px 16px;
+  text-align: left;
+}
+.term-empty-tips li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  color: var(--muted);
+}
+.term-empty-tips kbd {
+  flex: none;
+  min-width: 78px;
+  text-align: center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  color: var(--text);
+  font-size: calc(11px * var(--ui-scale, 1));
 }
 
 /* dropdown menu */
@@ -3461,11 +3705,31 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.count.api {
-  background: color-mix(in srgb, var(--warn) 18%, transparent);
+.project-link-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.project-link-label .project-link-name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.project-link-icon {
+  flex: none;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 4px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.project-link-icon:hover {
+  color: var(--brand-green);
+  background: var(--panel);
+}
+.project-link-icon.pending {
   color: var(--warn);
-  font-size: calc(11px * var(--ui-scale, 1));
-  font-weight: 700;
 }
 .switch-hint {
   display: flex;
@@ -5302,4 +5566,77 @@ kbd {
 }
 .plugins-markets {
   margin-top: 20px;
+}
+
+/* Edit project: a pencil beside the name, and a button in the details dropdown. */
+.project-edit-btn {
+  flex: none;
+  margin-left: -4px;
+  color: var(--muted);
+}
+.project-edit-btn:hover {
+  color: var(--brand-green);
+}
+.project-details-edit {
+  margin-top: 10px;
+  align-self: flex-start;
+}
+
+/* Section titles inside a dropdown menu (More: Pages / Project). */
+.menu .menu-heading {
+  padding: 8px 12px 4px;
+  font-size: calc(10.5px * var(--ui-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.menu .menu-heading:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+/* The More menu now also holds project actions: keep it on screen in short windows. */
+.project-bar .tabs .menu {
+  max-height: calc(100vh - 90px);
+  overflow-y: auto;
+}
+
+/* GitHub sync message: text plus a close button. */
+.notice.sync-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.sync-notice-text {
+  flex: 1;
+  min-width: 0;
+}
+.sync-notice .icon-btn {
+  flex: none;
+  margin: -2px -4px -2px 0;
+}
+
+/* Project types: each .kind-<id> sets its colour; the badge, the sidebar icon and the dot use it. */
+.kind-web { --kind: var(--kind-web); }
+.kind-website { --kind: var(--kind-website); }
+.kind-mobile { --kind: var(--kind-mobile); }
+.kind-desktop { --kind: var(--kind-desktop); }
+.kind-api { --kind: var(--kind-api); }
+.kind-library { --kind: var(--kind-library); }
+.kind-cli { --kind: var(--kind-cli); }
+.kind-ai { --kind: var(--kind-ai); }
+.kind-other { --kind: var(--kind-other); }
+.badge.kind {
+  color: var(--kind);
+  border-color: color-mix(in srgb, var(--kind) 40%, transparent);
+  background: color-mix(in srgb, var(--kind) 10%, transparent);
+  text-transform: none;
+}
+.project-kind.kind {
+  color: var(--kind);
+}
+.dot[class*='kind-'] {
+  background: var(--kind, var(--other));
 }

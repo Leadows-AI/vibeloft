@@ -1,6 +1,6 @@
 // Data model shared by the main process and the UI.
 
-export type ProjectKind = 'web' | 'mobile' | 'other'
+export type ProjectKind = 'web' | 'website' | 'mobile' | 'desktop' | 'api' | 'library' | 'cli' | 'ai' | 'other'
 export type ProjectStatus = 'active' | 'paused' | 'delivered'
 
 export interface Customer {
