@@ -82,7 +82,9 @@ Optionally pick a customer. If something required is missing, the reason shows n
     title: 'Switch between projects',
     screens: ['dashboard', 'project:overview', 'project:terminal'],
     keywords: 'switch jump ctrl+k sidebar navigate tabs remember',
-    body: `Press **Ctrl+K** (⌘K on a Mac) or click **Find a project** in the sidebar, type part of a name and press **Enter**. Each project opens on the tab you last used there; the first time, it opens on **Terminal**. Terminals and Claude keep running in the background while you're in another project. A pulsing dot next to a project means Claude finished or is waiting for you there.`
+    body: `Press **Ctrl+K** (⌘K on a Mac) or click **Find a project** in the sidebar, type part of a name and press **Enter**. Each project opens on the tab you last used there; the first time, it opens on **Terminal**. Terminals and Claude keep running in the background while you're in another project. A pulsing dot next to a project means Claude finished or is waiting for you there.
+
+In the sidebar, click a customer to fold its projects, or the arrow beside a project to fold its sub-projects; the project you have open stays in view. To close a project, click the **×** next to the pencil beside its name, or choose **Close project** in its **More** menu: its terminals stop and its open files close, and it stays in the sidebar. Reopening it offers your Claude conversations again.`
   },
   {
     id: 'project-layout',

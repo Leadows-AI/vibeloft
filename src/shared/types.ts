@@ -569,6 +569,7 @@ export interface VibeApi {
   termWrite(id: string, data: string): void
   termResize(id: string, cols: number, rows: number): void
   termKill(id: string): Promise<void>
+  termCloseProject(projectId: string): Promise<void>
   termScripts(projectId: string): Promise<{ label: string; command: string }[]>
   termRename(id: string, title: string): Promise<void>
   /** Claude Code hook events (prompt sent, needs you, finished). */

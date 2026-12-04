@@ -56,6 +56,15 @@ function dirtyTabs(): { projectId: string; tab: EditorTab }[] {
   return out
 }
 
+export const unsavedCount = (projectId: string): number => dirtyTabs().filter((d) => d.projectId === projectId).length
+
+/** Forget a closed project's editor tabs, unsaved changes included (the caller asks first). */
+export function discardEditor(projectId: string): void {
+  for (const t of sessions.get(projectId)?.tabs ?? []) t.model?.dispose()
+  sessions.delete(projectId)
+  reportDirty()
+}
+
 let reportTimer: ReturnType<typeof setTimeout> | null = null
 function reportDirty(): void {
   if (reportTimer) clearTimeout(reportTimer)

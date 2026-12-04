@@ -273,6 +273,9 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
         <button className="icon-btn project-edit-btn" title="Edit project: name, type, customer and more" aria-label="Edit project" onClick={() => setEditing(true)}>
           <Icon name="edit" size={15} />
         </button>
+        <button className="icon-btn project-edit-btn" title="Close project: stops its terminals" aria-label="Close project" onClick={() => void ctx.closeProject(projectId)}>
+          <Icon name="close" size={15} />
+        </button>
         <span className="project-bar-sep" aria-hidden="true" />
         <nav className="tabs">
           {tabs.map((t) => (
@@ -384,6 +387,18 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
                         <span>The project folder, in {api.platform === 'darwin' ? 'Finder' : 'File Explorer'}</span>
                       </button>
                     )}
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        close()
+                        void ctx.closeProject(projectId)
+                      }}
+                    >
+                      <b>
+                        <Icon name="close" size={15} /> Close project
+                      </b>
+                      <span>Stop its terminals and close its files; it stays in the sidebar</span>
+                    </button>
                     <button
                       role="menuitem"
                       onClick={() => {

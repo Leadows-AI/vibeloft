@@ -51,6 +51,7 @@ export const CALLS = {
   termList: 'term:list',
   termBacklog: 'term:backlog',
   termKill: 'term:kill',
+  termCloseProject: 'term:closeProject',
   termScripts: 'term:scripts',
   termRename: 'term:rename',
   mobileInfo: 'mobile:info',

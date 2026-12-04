@@ -325,27 +325,58 @@ button.project-group-name:hover {
 .project-group.folded {
   margin-bottom: 4px;
 }
+/* A sidebar row: chevron, the project, then its actions side by side. */
+.project-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+  border-radius: 7px;
+}
+.project-row:hover {
+  background: var(--panel-2);
+}
+.project-row.active {
+  background: var(--green-soft);
+  color: var(--brand-green);
+  font-weight: 600;
+}
+.project-row .project-link,
+.project-row .project-link:hover {
+  flex: 1;
+  min-width: 0;
+  background: none;
+}
 /* Projects sit indented under their customer; sub-projects step in further. */
-.project-group .project-link {
-  padding-left: calc(10px + var(--depth, 0) * 15px);
+.project-group.tree .project-row {
+  padding-left: calc(16px + var(--depth, 0) * 15px);
 }
-.project-group:not(.pinned):not(.recent) .project-link {
-  padding-left: calc(26px + var(--depth, 0) * 15px);
+.project-group.tree .project-link {
+  padding-left: 2px;
 }
+.project-twist,
 .project-pin {
   flex: none;
   display: inline-flex;
-  padding: 2px;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
   border-radius: 4px;
   color: var(--muted);
-  opacity: 0;
-  cursor: pointer;
 }
-.project-link:hover .project-pin,
+.project-pin {
+  opacity: 0;
+}
+.project-row:hover .project-pin,
 .project-pin:focus-visible {
   opacity: 0.7;
 }
-.project-pin:hover {
+button.project-twist:hover,
+.project-row .project-pin:hover {
   opacity: 1;
   color: var(--brand-green);
   background: var(--panel);
@@ -357,17 +388,13 @@ button.project-group-name:hover {
 .project-group:not(.pinned) .project-pin.on {
   opacity: 0;
 }
-.project-group:not(.pinned) .project-link:hover .project-pin.on {
+.project-group:not(.pinned) .project-row:hover .project-pin.on,
+.project-group:not(.pinned) .project-pin.on:focus-visible {
   opacity: 1;
 }
 .working-dot {
   flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--brand-green);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-green) 25%, transparent);
-  animation: working-pulse 1.4s ease-in-out infinite;
 }
 .project-link {
   display: flex;
@@ -383,13 +410,9 @@ button.project-group-name:hover {
 .project-link:hover {
   background: var(--panel-2);
 }
-.project-link.active {
-  background: var(--green-soft);
-  color: var(--brand-green);
-  font-weight: 600;
-}
 .project-link-name {
   flex: 1;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3705,24 +3728,14 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.project-link-label {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-.project-link-label .project-link-name {
-  flex: 0 1 auto;
-  min-width: 0;
-}
 .project-link-icon {
   flex: none;
   display: inline-flex;
   padding: 2px;
   border-radius: 4px;
   color: var(--muted);
-  cursor: pointer;
+  border: 0;
+  background: none;
 }
 .project-link-icon:hover {
   color: var(--brand-green);
