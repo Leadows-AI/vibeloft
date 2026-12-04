@@ -233,7 +233,16 @@ fn hook_command(port: u16, terminal_id: &str, event: &str, max_seconds: u32) -> 
 /// Write the per-terminal settings file and return its path, to pass to
 /// `claude --settings <path>`. None if the listener couldn't start
 /// (Claude Code then runs as normal, without the reports).
-pub fn hook_settings_for(terminal_id: &str, extra_dirs: &[String]) -> Option<String> {
+/// Claude Code's built-in output style for Settings › Learning mode, if it's on.
+pub fn output_style(mode: &str) -> Option<&'static str> {
+    match mode {
+        "explain" => Some("Explanatory"),
+        "teach" => Some("Learning"),
+        _ => None,
+    }
+}
+
+pub fn hook_settings_for(terminal_id: &str, extra_dirs: &[String], output_style: Option<&str>) -> Option<String> {
     let port = ensure_server()?;
     // Reports run in the background ("async"), so Claude never waits for them.
     // The one exception is "prompt sent": Vibeloft takes the undo checkpoint
@@ -263,6 +272,11 @@ pub fn hook_settings_for(terminal_id: &str, extra_dirs: &[String]) -> Option<Str
     if !extra_dirs.is_empty() {
         settings["permissions"] = json!({ "additionalDirectories": extra_dirs });
     }
+    // Learning mode: Claude explains what it does as it goes ("Explanatory"),
+    // or also leaves small parts for you to write ("Learning").
+    if let Some(style) = output_style {
+        settings["outputStyle"] = json!(style);
+    }
     let file = hooks_dir().join(format!("{terminal_id}.json"));
     fs::write(&file, serde_json::to_string_pretty(&settings).ok()?).ok()?;
     Some(file.to_string_lossy().into_owned())
@@ -283,6 +297,13 @@ pub fn stop_server() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn learning_mode_output_styles() {
+        assert_eq!(output_style("explain"), Some("Explanatory"));
+        assert_eq!(output_style("teach"), Some("Learning"));
+        assert_eq!(output_style("off"), None);
+        assert_eq!(output_style(""), None);
+    }
     #[test]
     fn status_line_from_claude_data() {
         let j = json!({

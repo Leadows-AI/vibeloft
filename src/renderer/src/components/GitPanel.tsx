@@ -8,6 +8,7 @@ import { api, confirmed, relTime } from '../ui'
 import { requestOpen } from '../filesBridge'
 import type { ProjectTab } from './ProjectView'
 import { RepoPicker, onRepoPicked } from './RepoPicker'
+import { Term } from '../help/Term'
 
 // Source control: review what changed (side-by-side diff), stage, commit,
 // push and pull, switch branches. Updates by itself when files change.
@@ -517,7 +518,7 @@ Vibeloft switches to ${mi.defaultBranch}, brings it up to date, and merges your 
           {staged.length > 0 && (
             <section>
               <div className="git-section-head">
-                <span>Staged changes</span>
+                <span><Term id="stage">Staged</Term> changes</span>
                 <span className="count">{staged.length}</span>
                 <button className="icon-btn" title="Unstage all" onClick={() => act('unstage', () => api.gitUnstage(projectId, staged.map((f) => f.path)))}>
                   −
@@ -528,7 +529,7 @@ Vibeloft switches to ${mi.defaultBranch}, brings it up to date, and merges your 
           )}
           <section>
             <div className="git-section-head">
-              <span>Changes</span>
+              <span><Term id="diff">Changes</Term></span>
               <span className="count">{changes.length}</span>
               {changes.length > 0 && (
                 <button className="icon-btn" title="Stage all" onClick={() => act('stage', () => api.gitStageAll(projectId))}>
@@ -542,7 +543,7 @@ Vibeloft switches to ${mi.defaultBranch}, brings it up to date, and merges your 
 
           <section>
             <button className="git-section-head as-button" onClick={() => setShowLog((v) => !v)}>
-              <span><Icon name={showLog ? 'chevronDown' : 'chevronRight'} size={12} /> Recent commits</span>
+              <span><Icon name={showLog ? 'chevronDown' : 'chevronRight'} size={12} /> Recent <Term id="commit">commits</Term></span>
             </button>
             {showLog &&
               commits.map((c) => (

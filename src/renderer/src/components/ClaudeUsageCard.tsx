@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { ClaudeUsage, UsageTotals } from '../../../shared/types'
 import { api } from '../ui'
+import { Term } from '../help/Term'
 
 // How much Claude Code has been used in this project: cost and tokens for
 // today / 7 days / 30 days / all time, a 30-day chart, and the models used.
@@ -76,7 +77,9 @@ function Totals(props: { t: UsageTotals }): ReactNode {
         </span>
       </div>
       <dl className="usage-tokens">
-        <dt>Tokens read</dt>
+        <dt>
+          <Term id="tokens">Tokens</Term> read
+        </dt>
         <dd title={`${input.toLocaleString()} tokens: ${t.cacheReadTokens.toLocaleString()} from cache, ${t.cacheWriteTokens.toLocaleString()} written to cache, ${t.inputTokens.toLocaleString()} new`}>
           {tokens(input)}
           {input > 0 && <span className="muted small"> ({Math.round((t.cacheReadTokens / input) * 100)}% from cache)</span>}
@@ -88,19 +91,97 @@ function Totals(props: { t: UsageTotals }): ReactNode {
   )
 }
 
-export function ClaudeUsageCard({ projectId }: { projectId: string }): ReactNode {
-  const [usage, setUsage] = useState<ClaudeUsage | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [period, setPeriod] = useState<Period>('month')
+// One copy of each project's usage, shared by this card and the Activity card,
+// refreshed every minute while either is on screen.
+type UsageEntry = { usage: ClaudeUsage | null; error: string | null }
+const usageCache = new Map<string, UsageEntry>()
+const usageWatch = new Map<string, { count: number; timer: ReturnType<typeof setInterval> }>()
+const usageListeners = new Set<() => void>()
+let usageVersion = 0
 
+function loadUsage(projectId: string): void {
+  void api.claudeUsage(projectId).then(
+    (usage) => {
+      usageCache.set(projectId, { usage, error: null })
+      usageVersion++
+      for (const l of usageListeners) l()
+    },
+    (e) => {
+      usageCache.set(projectId, { usage: usageCache.get(projectId)?.usage ?? null, error: (e as Error).message })
+      usageVersion++
+      for (const l of usageListeners) l()
+    }
+  )
+}
+
+/** The project's Claude usage (null until first loaded). */
+export function useClaudeUsage(projectId: string): UsageEntry {
+  useSyncExternalStore(
+    (cb) => {
+      usageListeners.add(cb)
+      return () => usageListeners.delete(cb)
+    },
+    () => usageVersion
+  )
   useEffect(() => {
-    setUsage(null)
-    const load = (): void => void api.claudeUsage(projectId).then(setUsage, (e) => setError((e as Error).message))
-    load()
-    // Keep it current while Claude works (files only re-read when they change).
-    const t = setInterval(load, 60_000)
-    return () => clearInterval(t)
+    const w = usageWatch.get(projectId)
+    if (w) w.count++
+    else {
+      loadUsage(projectId)
+      // Keep it current while Claude works (files only re-read when they change).
+      usageWatch.set(projectId, { count: 1, timer: setInterval(() => loadUsage(projectId), 60_000) })
+    }
+    return () => {
+      const cur = usageWatch.get(projectId)
+      if (cur && --cur.count === 0) {
+        clearInterval(cur.timer)
+        usageWatch.delete(projectId)
+      }
+    }
   }, [projectId])
+  return usageCache.get(projectId) ?? { usage: null, error: null }
+}
+
+/** A conversation's name for lists: Claude Code's title, else its first prompt, shortened. */
+export const conversationName = (title: string | null): string => {
+  const t = (title ?? '').replace(/\s+/g, ' ').trim()
+  return t ? (t.length > 80 ? `${t.slice(0, 79)}…` : t) : 'Untitled conversation'
+}
+
+const shortDay = (iso: string): string => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+
+/** Each conversation's cost, newest first. */
+function Conversations(props: { sessions: ClaudeUsage['sessions'] }): ReactNode {
+  const [all, setAll] = useState(false)
+  const list = props.sessions.filter((c) => c.costUsd >= 0.005 || c.replies > 0)
+  if (!list.length) return null
+  const shown = all ? list : list.slice(0, 5)
+  return (
+    <div className="usage-convos">
+      <div className="usage-convos-head">
+        <span className="muted small">Conversations</span>
+        {list.length > 5 && (
+          <button className="link small" onClick={() => setAll(!all)}>
+            {all ? 'Show fewer' : `Show all ${list.length}`}
+          </button>
+        )}
+      </div>
+      <ul>
+        {shown.map((c) => (
+          <li key={c.id} title={`${c.replies} repl${c.replies === 1 ? 'y' : 'ies'} · ${tokens(c.tokens)} tokens`}>
+            <span className="usage-convo-name">{conversationName(c.title)}</span>
+            <span className="muted small">{c.firstDate === c.lastDate ? shortDay(c.lastDate) : `${shortDay(c.firstDate)} – ${shortDay(c.lastDate)}`}</span>
+            <span className="usage-convo-cost">{money(c.costUsd)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+export function ClaudeUsageCard({ projectId }: { projectId: string }): ReactNode {
+  const { usage, error } = useClaudeUsage(projectId)
+  const [period, setPeriod] = useState<Period>('month')
 
   const t = usage?.[period]
   return (
@@ -115,7 +196,7 @@ export function ClaudeUsageCard({ projectId }: { projectId: string }): ReactNode
           ))}
         </div>
       </div>
-      {error ? (
+      {error && !usage ? (
         <p className="muted small">{error}</p>
       ) : !usage || !t ? (
         <p className="muted small">Adding up…</p>
@@ -125,6 +206,7 @@ export function ClaudeUsageCard({ projectId }: { projectId: string }): ReactNode
         <>
           <Totals t={t} />
           <Chart days={usage.days} />
+          <Conversations sessions={usage.sessions ?? []} />
           {usage.byModel.length > 0 && (
             <p className="muted small usage-models">
               All time by model:{' '}

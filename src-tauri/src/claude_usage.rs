@@ -341,7 +341,18 @@ pub fn forget_usage(project_id: &str) {
 
 /// Tokens and cost of Claude Code in this project: totals for today / 7 / 30 days / all, per day and per model.
 pub fn claude_usage(project_id: &str) -> Value {
-    totals(&update_record(project_id), Local::now().date_naive())
+    let mut out = totals(&update_record(project_id), Local::now().date_naive());
+    // Name each conversation after Claude Code's title (or its first prompt).
+    let names: HashMap<String, Value> = claude_sessions::list_sessions(project_id)
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| Some((s["id"].as_str()?.to_owned(), s["title"].as_str().or(s["firstPrompt"].as_str()).map_or(Value::Null, |t| json!(t)))))
+        .collect();
+    for c in out["sessions"].as_array_mut().into_iter().flatten() {
+        c["title"] = c["id"].as_str().and_then(|id| names.get(id)).cloned().unwrap_or(Value::Null);
+    }
+    out
 }
 
 fn totals(sessions: &Sessions, today: NaiveDate) -> Value {
@@ -368,7 +379,9 @@ fn totals(sessions: &Sessions, today: NaiveDate) -> Value {
     let mut all_days: BTreeMap<String, Day> = BTreeMap::new();
     let mut by_model: HashMap<String, f64> = HashMap::new();
     let mut editor_share = 0.0;
-    for s in sessions.values() {
+    // Per conversation: id, cost, tokens, replies, first and last day used.
+    let mut per_session: Vec<(String, f64, f64, f64, String, String)> = vec![];
+    for (id, s) in sessions {
         let estimated: f64 = s.days.values().map(|d| d[0]).sum();
         // Match Claude Code's own total when it's higher (background requests it doesn't save as replies).
         let scale = if s.reported_usd > estimated && estimated > 0.0 { (s.reported_usd / estimated).min(3.0) } else { 1.0 };
@@ -395,7 +408,14 @@ fn totals(sessions: &Sessions, today: NaiveDate) -> Value {
         for (m, c) in &s.models {
             *by_model.entry(m.clone()).or_default() += c * scale;
         }
+        let (cost, toks, replies) = s.days.values().fold((0.0, 0.0, 0.0), |a, d| (a.0 + d[0] * scale, a.1 + d[1] + d[2] + d[3] + d[4], a.2 + d[5]));
+        if let (Some(first), Some(last)) = (s.days.keys().next(), s.days.keys().next_back()) {
+            per_session.push((id.clone(), cost, toks, replies, first.clone(), last.clone()));
+        }
     }
+    // Most recently used first; the 50 latest are plenty for the list.
+    per_session.sort_by(|a, b| b.5.cmp(&a.5).then(b.1.total_cmp(&a.1)));
+    per_session.truncate(50);
     for (date, d) in &all_days {
         for p in periods(date) {
             for k in 0..6 {
@@ -418,6 +438,10 @@ fn totals(sessions: &Sessions, today: NaiveDate) -> Value {
         "days": days,
         "byModel": models.into_iter().map(|(model, c)| json!({ "model": model, "costUsd": c })).collect::<Vec<_>>(),
         "editorShareUsd": editor_share,
+        "sessions": per_session
+            .into_iter()
+            .map(|(id, cost, toks, replies, first, last)| json!({ "id": id, "costUsd": cost, "tokens": toks, "replies": replies, "firstDate": first, "lastDate": last }))
+            .collect::<Vec<_>>(),
     })
 }
 
@@ -449,6 +473,10 @@ mod tests {
         let today = NaiveDate::parse_from_str(&day, "%Y-%m-%d").unwrap();
         let out = totals(&BTreeMap::from([("a".to_string(), rec)]), today);
         assert_eq!(out["today"]["costUsd"], json!(28.0)); // scaled up to Claude Code's own total
+        // The conversation is listed with its scaled cost.
+        assert_eq!(out["sessions"][0]["id"], "a");
+        assert_eq!(out["sessions"][0]["costUsd"], json!(28.0));
+        assert_eq!(out["sessions"][0]["lastDate"], json!(day));
         assert_eq!(out["week"]["conversations"], json!(1.0));
         assert_eq!(out["byModel"][0]["model"], "claude-opus-5-5");
     }

@@ -26,6 +26,9 @@ const FilesPanel = lazy(() => import('./FilesPanel').then((m) => ({ default: m.F
 const GitPanel = lazy(() => import('./GitPanel').then((m) => ({ default: m.GitPanel })))
 const PreviewPanel = lazy(() => import('./PreviewPanel').then((m) => ({ default: m.PreviewPanel })))
 import { ClaudeUsageCard } from './ClaudeUsageCard'
+import { ActivityCard } from './ActivityCard'
+import { ClaudeAccessCard } from './ClaudeAccessCard'
+import { TeamSettingsCard } from './TeamSettingsCard'
 const MobilePanel = lazy(() => import('./MobilePanel').then((m) => ({ default: m.MobilePanel })))
 const TimePanel = lazy(() => import('./TimePanel').then((m) => ({ default: m.TimePanel })))
 const ReportModal = lazy(() => import('./ReportModal').then((m) => ({ default: m.ReportModal })))
@@ -583,6 +586,7 @@ function Overview(props: {
         </section>
 
         {p.localPath && <ClaudeUsageCard projectId={p.id} />}
+        {p.localPath && <ActivityCard projectId={p.id} onOpenGit={() => props.go('git')} />}
 
         <section className="card">
           <div className="card-head">
@@ -643,6 +647,8 @@ Compare it with how the app is built now: screens, layout, components, colours, 
 
       <aside className="overview-side">
         {p.repo && <TeamCard ctx={props.ctx} projectId={p.id} repo={p.repo} />}
+        <TeamSettingsCard ctx={props.ctx} projectId={p.id} />
+        {p.localPath && <ClaudeAccessCard projectId={p.id} />}
         <LinkedProjectsCard ctx={props.ctx} projectId={props.projectId} goTab={props.go} />
         <section className="card">
           <h3>Details</h3>

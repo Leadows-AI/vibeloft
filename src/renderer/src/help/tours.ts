@@ -19,8 +19,8 @@ export const TOURS: Record<TourId, { title: string; blurb: string; steps: TourSt
     steps: [
       { target: '.brand', title: 'Welcome to Vibeloft', text: 'One place to build and manage all your customer apps with Claude. This tour shows you around in about a minute.', go: { view: 'dashboard' } },
       { target: '.nav', title: 'Your overview', text: 'Dashboard shows every project at a glance, Deliveries shows upcoming dates for all customers, Customers lists who each project is for, and Settings holds your preferences.' },
-      { target: '.sidebar-section-head', title: 'Your projects', text: 'Each project is a code folder for a customer. Click + to add one: from a folder, from GitHub, or a ready-made web or mobile template.' },
-      { target: '.project-list', title: 'Open a project', text: 'Click a project to open it. A pulsing dot means Claude finished or needs you there; a red number is open bugs; “API” means a linked API changed.' },
+      { target: '.sidebar-section-head', title: 'Your projects', text: 'Each project is a code folder for a customer. Click New Project to add one: from a folder, from GitHub, or a ready-made web or mobile template. Pin your favourites with the pin icon, and fold a customer’s group to hide its projects.' },
+      { target: '.project-list', title: 'Open a project', text: 'Click a project to open it. A pulsing dot means Claude finished or needs you there; a red number is open bugs. The icon before the name shows the kind of project, and a link icon means it’s linked to another project: click it for the details.' },
       { target: '.find-project', title: 'Jump anywhere', text: 'Click here or press Ctrl+K, then type part of a project’s name. Each project reopens on the tab you left it on.' },
       { target: '.app-tools', title: 'Help, light and dark', text: 'Top right on every screen. The ? opens help (or press F1): ask a question, take another tour, or follow the Getting started checklist. The moon or sun switches between dark and light; Settings also has System, which follows your computer.' }
     ]
@@ -30,7 +30,7 @@ export const TOURS: Record<TourId, { title: string; blurb: string; steps: TourSt
     blurb: 'The header, tabs and linked projects',
     steps: [
       { target: '.project-name', title: 'The project', text: 'Its name. Click it for the customer, GitHub repo, current branch and linked projects.', go: { project: 'overview' } },
-      { target: '.timer-btn', title: 'Track time', text: 'Start and stop a timer for this project; it keeps running while you switch around.' },
+      { target: '.tab-more', title: 'More: pages and project actions', text: 'Timeline, Time and Environment pages, plus Start timer, status report, Edit project, open the folder, archive and delete. A running timer shows its clock next to the tabs, with a Stop button.' },
       { target: '.tabs', title: 'Everything for this project', text: 'Terminal for Claude Code, Files for the code editor, Git for commits, Features & bugs, Overview, Architecture and Preview. More holds Timeline, Time and Environment.' },
       { target: '.linked-card', title: 'Link to another project', text: 'If this app uses another project’s API, link them here. Vibeloft then tells you when the API changes and updates the app with Claude.' }
     ]

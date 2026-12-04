@@ -49,13 +49,17 @@ const cleanError = (e: unknown): string => String((e as Error).message ?? e).rep
 export function ProjectForm(props: {
   ctx: AppCtx
   project?: Project
+  /** Open ready to create a practice app from the web template (Learn › Your first app). */
+  practice?: boolean
   onClose: () => void
   onSaved: (id: string, tab?: 'terminal') => void
 }): ReactNode {
   const { db, setDb } = props.ctx
   const editing = !!props.project
-  const [p, setP] = useState<Project>(props.project ?? blank())
-  const [source, setSource] = useState<Source>('folder')
+  const [p, setP] = useState<Project>(
+    props.project ?? (props.practice ? { ...blank(), name: 'Practice app', description: 'A practice app for learning to build with Claude.' } : blank())
+  )
+  const [source, setSource] = useState<Source>(props.practice ? 'template' : 'folder')
   const [newCustomer, setNewCustomer] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
