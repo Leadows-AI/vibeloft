@@ -2260,9 +2260,21 @@ textarea.input {
 .editor-tab:not(.on):not(:hover) .editor-tab-close:not(.dirty) .x {
   visibility: hidden;
 }
-.editor-host {
+.editor-split {
   flex: 1;
   min-height: 0;
+}
+.editor-host {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.md-preview {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 16px 24px;
+  border-left: 1px solid var(--border);
 }
 .status-bar {
   display: flex;

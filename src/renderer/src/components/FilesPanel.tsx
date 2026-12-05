@@ -9,6 +9,7 @@ import { canFormat, formatCode, projectPrettier, resetPrettierConfig } from '../
 import { addSubproject, projectAt } from '../subproject'
 import { api, confirmed, Field, Modal } from '../ui'
 import type { AskClaude, ProjectTab } from './ProjectView'
+import { Markdown } from './Markdown'
 import { QuickOpen } from './QuickOpen'
 import { SearchPane } from './SearchPane'
 
@@ -27,7 +28,11 @@ interface EditorTab {
   savedVersion?: number
   modified?: number
   viewState?: monaco.editor.ICodeEditorViewState | null
+  mdView?: MdView
 }
+
+type MdView = 'edit' | 'split' | 'preview'
+const isMarkdown = (rel: string): boolean => /\.(md|markdown|mdx)$/i.test(rel)
 
 interface Session {
   tabs: EditorTab[]
@@ -325,6 +330,16 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
     }
   }
 
+  /** Double-click in the Markdown preview: show the editor at that block's line. */
+  function editMdAt(el: HTMLElement): void {
+    const line = Number(el.closest<HTMLElement>('[data-line]')?.dataset.line)
+    if (!active || !line) return
+    if (active.mdView === 'preview') active.mdView = 'split'
+    revealAt.current = { rel: active.rel, line, col: 1 }
+    rerender()
+    setTimeout(jumpIfShown) // after the editor is visible again
+  }
+
   /** Jump to a requested line once that file is the one in the editor. */
   function jumpIfShown(): void {
     const target = revealAt.current
@@ -551,6 +566,8 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
 
   const name = active?.rel.split('/').pop() ?? ''
   const dirty = active ? isDirty(active) : false
+  const md = active?.kind === 'text' && !!active.model && isMarkdown(active.rel)
+  const mdView: MdView = active?.mdView ?? 'split'
   const menuDir = menu?.entry ? (menu.entry.type === 'dir' ? menu.entry.rel : parentOf(menu.entry.rel)) : ''
 
   return (
@@ -657,6 +674,21 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
             </div>
             <div className="row gap-s">
               {note && <span className="muted small">{note}</span>}
+              {md && (
+                <div className="segmented" role="tablist" aria-label="Markdown view">
+                  {(['edit', 'split', 'preview'] as const).map((v) => (
+                    <button
+                      key={v}
+                      role="tab"
+                      aria-selected={mdView === v}
+                      className={mdView === v ? 'on' : ''}
+                      onClick={() => ((active.mdView = v), rerender())}
+                    >
+                      {v[0].toUpperCase() + v.slice(1)}
+                    </button>
+                  ))}
+                </div>
+              )}
               {active.kind === 'text' && canFormat(active.rel) && (
                 <button className="btn small-btn" onClick={formatActive} title="Format with Prettier (Shift+Alt+F)">
                   Format
@@ -707,7 +739,14 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
 
         {/* The editor stays mounted and is only hidden, so it keeps its state. */}
         {/* With fixedOverflowWidgets the right-click menu is attached here, outside .monaco-editor; monaco-component gives it the theme colours. */}
-        <div className="editor-host monaco-component" ref={host} style={{ display: active?.kind === 'text' ? 'block' : 'none' }} />
+        <div className="editor-split" style={{ display: active?.kind === 'text' ? 'flex' : 'none' }}>
+          <div className="editor-host monaco-component" ref={host} style={{ display: md && mdView === 'preview' ? 'none' : 'block' }} />
+          {md && mdView !== 'edit' && (
+            <div className="md-preview" title="Double-click to edit" onDoubleClick={(e) => editMdAt(e.target as HTMLElement)}>
+              <Markdown text={active.model!.getValue()} theme={ctx.theme} sourceLines />
+            </div>
+          )}
+        </div>
 
         {!active && (
           <div className="term-empty">

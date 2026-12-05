@@ -17,9 +17,21 @@ marked.use({
 let mermaidTheme: string | null = null
 let counter = 0
 
-export function Markdown({ text, theme }: { text: string; theme: 'dark' | 'light' }): ReactNode {
+/** Each top-level block wrapped in <div data-line="n">, n being its first line in the source. */
+function parseWithLines(text: string): string {
+  const tokens = marked.lexer(text)
+  let line = 1
+  let html = ''
+  for (const t of tokens) {
+    if (t.type !== 'space') html += `<div data-line="${line}">${marked.parser(Object.assign([t], { links: tokens.links }))}</div>`
+    line += t.raw.split('\n').length - 1
+  }
+  return html
+}
+
+export function Markdown({ text, theme, sourceLines }: { text: string; theme: 'dark' | 'light'; sourceLines?: boolean }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
-  const html = useMemo(() => marked.parse(text, { async: false }) as string, [text])
+  const html = useMemo(() => (sourceLines ? parseWithLines(text) : (marked.parse(text, { async: false }) as string)), [text, sourceLines])
 
   useEffect(() => {
     const root = ref.current
