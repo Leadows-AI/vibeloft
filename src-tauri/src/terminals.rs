@@ -34,6 +34,7 @@ pub fn handle(ch: &str, a: &Args) -> Option<Res> {
         "term:rename" => Ok(rename(&a.s(0), &a.s(1))),
         "term:setSession" => Ok(set_session(&a.s(0), &a.s(1), &a.s(2))),
         "term:kill" => Ok(kill(&a.s(0))),
+        "term:agentRunning" => Ok(json!(agent_running(&a.s(0)))),
         "term:closeProject" => Ok(close_project(&a.s(0))),
         "claude:forgetOpen" => Ok(forget_open(&a.s(0))),
         _ => return None,
@@ -49,6 +50,8 @@ struct Term {
     master: Option<Box<dyn MasterPty + Send>>,
     killer: Box<dyn ChildKiller + Send + Sync>,
     backlog: String,
+    /// The shell's process id: while it is the foreground process, no agent is running.
+    shell_pid: Option<u32>,
 }
 
 static TERMS: LazyLock<Mutex<HashMap<String, Term>>> = LazyLock::new(Default::default);
@@ -199,9 +202,10 @@ pub fn create(project_id: &str, opts: Value) -> Res {
     }
 
     let killer = child.clone_killer();
+    let shell_pid = child.process_id();
     TERMS.lock().unwrap().insert(
         id.clone(),
-        Term { info: info.clone(), writer, master: Some(pair.master), killer, backlog: String::new() },
+        Term { info: info.clone(), writer, master: Some(pair.master), killer, backlog: String::new(), shell_pid },
     );
 
     let rid = id.clone();
@@ -257,6 +261,20 @@ pub fn write(id: &str, data: &str) -> Value {
         }
     }
     Value::Null
+}
+
+/// Whether a program runs in the terminal's foreground rather than the bare shell: checked
+/// right before a prompt is typed, so a Codex killed outright (it reports nothing) can't
+/// leave a prompt to land in the shell.
+pub fn agent_running(id: &str) -> bool {
+    let terms = TERMS.lock().unwrap();
+    let Some(t) = terms.get(id) else { return false };
+    #[cfg(unix)]
+    if let (Some(m), Some(pid)) = (&t.master, t.shell_pid) {
+        return m.process_group_leader().is_some_and(|g| g as u32 != pid);
+    }
+    // ponytail: Windows has no foreground process group; the agent's own reports decide there.
+    t.info["exited"] == false
 }
 
 pub fn resize(id: &str, cols: u16, rows: u16) -> Value {
@@ -473,7 +491,8 @@ pub fn start_agent_task(project_id: &str, opts: Value) -> Res {
     fs::write(&file, prompt).map_err(|e| e.to_string())?;
     let add: Vec<String> =
         opts["addDirs"].as_array().map_or(vec![], |a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect());
-    let agent = agents::for_project(&store::load(), project_id);
+    // The agent picked in the project's Terminal tab; Claude Code unless it says otherwise.
+    let agent = agents::agent_of(opts["agent"].as_str().unwrap_or_default()).unwrap_or(CLAUDE);
     // Codex: no --add-dir. It reads linked projects anyway, and its --add-dir (write access)
     // stops Codex from starting at all when its sandbox is read-only.
     let dirs = if agent == CODEX { String::new() } else { add_dir_args(&add) };
@@ -490,7 +509,7 @@ pub fn start_agent_task(project_id: &str, opts: Value) -> Res {
         thread::sleep(Duration::from_secs(60));
         let _ = fs::remove_file(file);
     });
-    // Callers name the tab after Claude Code; a Codex project's tab says Codex.
+    // Callers name the tab after Claude Code; a Codex task's tab says Codex.
     let title = opts["title"].as_str().map(|t| if agent == CODEX { t.replacen("Claude Code", "Codex", 1) } else { t.to_owned() });
     let mut info = create(project_id, json!({ "title": title, "command": command }))?;
     if let Some(cp) = checkpoint {
@@ -520,6 +539,27 @@ fn task_command(agent: &str, plan: bool, dirs: &str, file: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// agent_running's premise: while a program runs in the shell, the foreground
+    /// process group isn't the shell's; once it ends, it is again.
+    #[cfg(unix)]
+    #[test]
+    fn foreground_is_the_shell_only_between_programs() {
+        let pair = native_pty_system().openpty(PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 }).unwrap();
+        let mut cmd = CommandBuilder::new("/bin/sh");
+        cmd.arg("-i");
+        let mut child = pair.slave.spawn_command(cmd).unwrap();
+        let pid = child.process_id().unwrap() as i32;
+        let mut w = pair.master.take_writer().unwrap();
+        let mut r = pair.master.try_clone_reader().unwrap();
+        thread::spawn(move || while let Ok(1..) = r.read(&mut [0u8; 4096]) {}); // keep the pty drained
+        let fg = || pair.master.process_group_leader();
+        let wait = |want: bool| (0..50).any(|_| { thread::sleep(std::time::Duration::from_millis(100)); (fg() != Some(pid)) == want });
+        assert!(wait(false), "the idle shell is in the foreground");
+        w.write_all(b"sleep 1\n").unwrap();
+        assert!(wait(true), "a running program is in the foreground");
+        assert!(wait(false), "the shell is back when it ends");
+        let _ = child.kill();
+    }
     #[test]
     fn utf8_split_across_reads() {
         let bytes = "é✓".as_bytes(); // 2 + 3 bytes

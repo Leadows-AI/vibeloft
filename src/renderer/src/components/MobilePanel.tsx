@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { ApkBuild, MobileDevice, MobileInfo } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import { Icon } from '../icons'
-import { agentTerminalFor, openAgentTask, openTerminal, sendToTerminal, setActive, useTerminals } from '../termStore'
+import { openTerminal, promptAgent, setActive, useTerminals } from '../termStore'
 import { api, relTime } from '../ui'
 import type { ProjectTab } from './ProjectView'
 
@@ -92,11 +92,8 @@ export function MobilePanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectId:
 
   /** Hand text to Claude: the open Claude terminal, or a new one. */
   const toClaude = async (title: string, prompt: string): Promise<void> => {
-    const target = agentTerminalFor(projectId, null)
-    if (target) {
-      setActive(projectId, target)
-      sendToTerminal(target, prompt)
-    } else await openAgentTask(projectId, { title, prompt, plan: false })
+    const r = await promptAgent(projectId, null, prompt, title, 'claude')
+    if (r.existing) setActive(projectId, r.id)
     goTab('terminal')
   }
 

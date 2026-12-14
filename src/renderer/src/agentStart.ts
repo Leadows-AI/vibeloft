@@ -21,12 +21,10 @@ export const AGENTS: Record<AgentId, {
   codex: { name: 'Codex', history: false, hooks: false }
 }
 
-export const agentName = (agent: AgentId | null | undefined): string => AGENTS[agent ?? 'claude'].name
+/** Codex is offered once it's installed and signed in; not while that's being checked, nor if the check fails. */
+export const codexReady = async (): Promise<boolean> => (await api.agentsStatus().catch(() => [])).some((a) => a.id === 'codex' && a.ready)
 
-/** The agent a project's terminals start: the project's own choice, else Settings, else Claude Code. */
-export function projectAgent(db: Database, projectId: string): AgentId {
-  return db.projects.find((p) => p.id === projectId)?.agent ?? db.settings.agent ?? 'claude'
-}
+export const agentName = (agent: AgentId | null | undefined): string => AGENTS[agent ?? 'claude'].name
 
 /** Whether the agent is told about linked projects' folders (Claude Code: --add-dir). Codex reads them anyway. */
 export const addsLinkedFolders = (agent: AgentId): boolean => agent === 'claude'
@@ -55,14 +53,14 @@ export async function conversationToContinue(projectId: string, openIds: Set<str
 export const continuedTitle = (agent: AgentId): string => `${agentName(agent)} (continued)`
 export const CONTINUED = continuedTitle('claude')
 
-/** The command and tab title for starting the project's agent the way you prefer. */
+/** The command and tab title for starting an agent in a project the way you prefer. */
 export async function agentCommand(
   db: Database,
   projectId: string,
+  agent: AgentId,
   openIds: Set<string>,
   how: ClaudeStart
 ): Promise<{ command: string; title: string }> {
-  const agent = projectAgent(db, projectId)
   if (agent === 'codex') {
     // Vibeloft doesn't read Codex's history yet: Codex itself picks the most recent conversation in this folder.
     // No --add-dir: Codex can already read linked projects, and its --add-dir (write access) stops Codex

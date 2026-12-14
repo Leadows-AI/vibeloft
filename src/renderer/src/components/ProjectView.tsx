@@ -161,7 +161,7 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
 
   const ask: AskClaude = (prompt, mode, title) => {
     terminals()
-      .then((t) => t.openAgentTask(projectId, { title: title ?? (mode === 'plan' ? 'Claude Code (Plan)' : 'Claude Code'), prompt, plan: mode === 'plan' }))
+      .then((t) => t.openAgentTask(projectId, { title: title ?? (mode === 'plan' ? 'Claude Code (Plan)' : 'Claude Code'), prompt, plan: mode === 'plan', agent: 'claude' }))
       // e.g. the project's folder is gone: the Terminal tab says why nothing started.
       .catch((e) => window.dispatchEvent(new CustomEvent('vibeloft:terminal-error', { detail: String((e as Error)?.message ?? e) })))
     setTab('terminal')

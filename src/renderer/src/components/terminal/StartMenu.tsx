@@ -35,7 +35,7 @@ const short = (s: string): string => {
 }
 
 export function StartOptions(props: {
-  /** The project's agent (Settings, or the project's own choice): picked first. */
+  /** The agent picked in the Terminal tab's switch: selected first. */
   agent: AgentId
   linked?: { name: string; path: string }[]
   /** The Claude Code conversation "continue" would reopen (null: none, or it's already open). */
@@ -89,13 +89,14 @@ export function StartOptions(props: {
   return (
     <div className="start-menu">
       <div className="menu-label">Agent</div>
-      {(Object.keys(AGENTS) as AgentId[]).map((id) => (
+      {/* Codex only once it's installed and signed in (hidden while that's checked); Claude Code always. */}
+      {(Object.keys(AGENTS) as AgentId[]).filter((id) => id === 'claude' || status.some((s) => s.id === id && s.ready)).map((id) => (
         <label key={id} className="start-opt">
           <input type="radio" name="agent" checked={agent === id} onChange={() => pickAgent(id)} />
           <span>
             <b>{agentName(id)}</b>
             <small>
-              {missing(id) ? 'Not found on this computer: install it first' : id === props.agent ? 'This project’s agent' : 'Just for this terminal'}
+              {missing(id) ? 'Not found on this computer: install it first' : id === props.agent ? 'Picked in the toolbar' : 'Just for this terminal'}
             </small>
           </span>
         </label>

@@ -6,7 +6,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useSyncExternalStore } from 'react'
-import type { CheckpointChange, TerminalInfo } from '../../shared/types'
+import type { AgentId, CheckpointChange, TerminalInfo } from '../../shared/types'
 import { setProjectWaiting, setWorkingProjects } from './attention'
 import { scanForUrls } from './previewUrls'
 import { clearNotices, clearTransient, noticeFromFailure, noticeFromHook, scanClaudeOutput, setClaudeStatus } from './claudeNotices'
@@ -451,7 +451,8 @@ export async function openTerminal(projectId: string, opts: { title?: string; co
 }
 
 /** Start the project's coding agent in a new terminal with a task as its first prompt. */
-export async function openAgentTask(projectId: string, opts: { title: string; prompt: string; plan: boolean; addDirs?: string[] }): Promise<string> {
+/** Start `opts.agent` with a task. Only the Terminal tab's switch picks Codex; every other place starts Claude Code. */
+export async function openAgentTask(projectId: string, opts: { title: string; prompt: string; plan: boolean; addDirs?: string[]; agent: AgentId }): Promise<string> {
   markDone('claudeStarted')
   markDone('promptSent')
   const info = await api.termAgentTask(projectId, opts)
@@ -642,8 +643,10 @@ async function startTurn(s: Session, prompt: string): Promise<void> {
   try {
     const cp = await api.checkpointCreate(s.info.projectId, `Before: ${prompt.replace(/\s+/g, ' ').slice(0, 120)}`)
     turn.checkpoint = cp?.id ?? null
-  } catch {
+  } catch (e) {
     turn.checkpoint = null
+    // The prompt still goes ahead (a broken repository shouldn't block the agent), but no Undo is offered for it.
+    window.dispatchEvent(new CustomEvent('vibeloft:terminal-error', { detail: `Couldn't save an undo point for this prompt, so it can't be undone: ${String((e as Error)?.message ?? e)}` }))
   }
   emitCheckpoints(s.info.projectId)
 }
@@ -713,20 +716,43 @@ export function isAgentTerminal(id: string | null): boolean {
   return !!s && isAgent(s.info) && !s.info.exited && s.hooked && !s.blocked
 }
 
-/** The agent terminal to talk to: the given one if it runs an agent, else the newest running one. */
-export function agentTerminalFor(projectId: string, preferred: string | null): string | null {
-  if (isAgentTerminal(preferred)) return preferred
-  const list = [...sessions.values()].filter((x) => x.info.projectId === projectId && isAgentTerminal(x.info.id))
+/** The terminal running `agent` to talk to: the given one if it runs that agent, else the newest one that does. */
+export function agentTerminalFor(projectId: string, preferred: string | null, agent: AgentId): string | null {
+  if (isAgentTerminal(preferred) && sessions.get(preferred!)?.info.agent === agent) return preferred
+  const list = [...sessions.values()].filter((x) => x.info.projectId === projectId && x.info.agent === agent && isAgentTerminal(x.info.id))
   return list.length ? list[list.length - 1].info.id : null
 }
 
-/** Type a prompt into a running agent session and send it. */
-export function sendToTerminal(id: string, text: string, submit = true): void {
+/** The agent still runs in the tab's foreground. A Codex killed outright reports nothing:
+ *  the bare shell in the foreground is how that shows, and the tab becomes a plain shell. */
+async function stillRunning(s: Session): Promise<boolean> {
+  const running = await api.termAgentRunning(s.info.id).catch(() => null)
+  if (running === false && isAgent(s.info)) agentEnded(s)
+  return !!running && !s.info.exited
+}
+
+/** Type a prompt into a running agent session and send it. False when nothing was typed (no agent running). */
+export async function sendToTerminal(id: string, text: string): Promise<boolean> {
   const s = sessions.get(id)
-  if (!s) return
+  if (!s || !(await stillRunning(s))) return false
   s.term.paste(text)
-  if (submit) setTimeout(() => s.term.input('\r'), 150)
   s.term.focus()
+  await new Promise((r) => setTimeout(r, 150))
+  // Look again right before Enter: the agent may have quit or started asking something meanwhile.
+  // Then the text stays typed but unsent.
+  if (!s.blocked && (await stillRunning(s))) s.term.input('\r')
+  return true
+}
+
+/** Send a prompt to the project's agent (the preferred tab, else the newest ready one of the picked agent), or start a
+ *  task tab for it: there the prompt goes in as an argument, so it can't land in a shell or a dialog. */
+export async function promptAgent(projectId: string, preferred: string | null, text: string, title: string, agent: AgentId): Promise<{ id: string; existing: boolean }> {
+  const tried = new Set<string>()
+  for (let id = agentTerminalFor(projectId, preferred, agent); id && !tried.has(id); id = agentTerminalFor(projectId, null, agent)) {
+    tried.add(id)
+    if (await sendToTerminal(id, text)) return { id, existing: true }
+  }
+  return { id: await openAgentTask(projectId, { title: title.slice(0, 40), prompt: text, plan: false, agent }), existing: false }
 }
 
 /** Insert text (e.g. dropped file paths) without sending. */

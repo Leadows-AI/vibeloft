@@ -3,8 +3,7 @@ import { PrivacyPanel } from './PrivacyPanel'
 import { AppTools } from './AppTools'
 import { Icon, type IconName } from '../icons'
 import mark from '../assets/vibeloft-mark.svg'
-import type { AgentId, AgentStatus, ClaudeAccount, GoogleFontInfo, SetupStatus } from '../../../shared/types'
-import { AGENTS, agentName } from '../agentStart'
+import type { AgentStatus, ClaudeAccount, GoogleFontInfo, SetupStatus } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import { api, confirmed, Field } from '../ui'
 import { themeIconUrl } from '../fileIcons'
@@ -303,7 +302,7 @@ export function SettingsView({ ctx }: { ctx: AppCtx }): ReactNode {
               </section>
             )}
             {setupTab === 'agent' && (
-              <AgentCard agent={s.agent ?? 'claude'} codexModel={s.codexModel ?? ''} status={agents} save={save} />
+              <CodexCard codexModel={s.codexModel ?? ''} status={agents} save={save} />
             )}
             {setupTab === 'claude' && (
               <>
@@ -917,56 +916,34 @@ function FontField(props: {
   )
 }
 
-/** Settings › Setup › Coding agent: which agent terminals start, and Codex's model. */
-function AgentCard(props: {
-  agent: AgentId
-  codexModel: string
-  status: AgentStatus[]
-  save: (patch: { agent?: AgentId; codexModel?: string }) => Promise<void>
-}): ReactNode {
-  const codexModels = props.status.find((a) => a.id === 'codex')?.models ?? []
-  const installed = (id: AgentId): boolean | undefined => props.status.find((a) => a.id === id)?.installed
+/** Settings › Setup › Codex: whether it's there, and the model its terminals use. */
+function CodexCard(props: { codexModel: string; status: AgentStatus[]; save: (patch: { codexModel?: string }) => Promise<void> }): ReactNode {
+  const codex = props.status.find((a) => a.id === 'codex')
+  const models = codex?.models ?? []
   return (
-    <>
-      <section className="card">
-        <h3>Coding agent</h3>
+    <section className="card">
+      <h3>Codex</h3>
+      {codex?.installed === false ? (
+        <p className="muted small">
+          Not found on this computer. Install the Codex CLI and run <code>codex login</code>: a Claude Code / Codex switch then appears in each project’s Terminal tab,
+          so you can pick Codex for a conversation.
+        </p>
+      ) : (
         <Field
-          label="Terminals start"
-          hint="What New conversation, Continue and Work on this start in a project's Terminal tab. A project can use a different one: Edit project › Coding agent. Commit messages, architecture, report summaries and help answers still use Claude Code."
+          label="Model"
+          hint="Used by the Codex terminals you start. Default uses the model in your Codex settings (~/.codex/config.toml). Pick Codex with the switch in a project’s Terminal tab; Claude Code stays the default everywhere."
         >
-          <div className="learn-modes">
-            {(Object.keys(AGENTS) as AgentId[]).map((id) => (
-              <label key={id} className={`learn-mode ${props.agent === id ? 'on' : ''}`}>
-                <input type="radio" name="agent" checked={props.agent === id} onChange={() => void props.save({ agent: id })} />
-                <span>
-                  <b>{agentName(id)}</b>
-                  <span className="muted small">
-                    {installed(id) === false
-                      ? `Not found on this computer. Install ${agentName(id)} and sign in to it first.`
-                      : id === 'claude'
-                        ? 'Anthropic’s coding agent. Undo, exact “finished” alerts, History and usage.'
-                        : 'OpenAI’s coding agent. Undo and “finished” alerts (from the terminal going quiet); History stays in Codex (codex resume).'}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
-        </Field>
-      </section>
-      <section className="card">
-        <h3>Codex model</h3>
-        <Field label="Model" hint="Used by every Codex terminal Vibeloft opens. Default uses the model in your Codex settings (~/.codex/config.toml). Type /model in a terminal to switch just that session.">
           <select className="input" value={props.codexModel} onChange={(e) => void props.save({ codexModel: e.target.value })}>
             <option value="">Default (from Codex settings)</option>
-            {codexModels.map((m) => (
+            {models.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.label}
               </option>
             ))}
-            {props.codexModel && !codexModels.some((m) => m.id === props.codexModel) && <option value={props.codexModel}>{props.codexModel}</option>}
+            {props.codexModel && !models.some((m) => m.id === props.codexModel) && <option value={props.codexModel}>{props.codexModel}</option>}
           </select>
         </Field>
-      </section>
-    </>
+      )}
+    </section>
   )
 }

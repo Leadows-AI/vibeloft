@@ -20,7 +20,8 @@ export async function updateAppWithClaude(ctx: AppCtx, link: ProjectLink, status
     title: `Update for ${provider?.name ?? 'API'}`.slice(0, 40),
     prompt: updatePrompt(ctx.db, link, status),
     plan: false,
-    addDirs: provider?.localPath ? [provider.localPath] : []
+    addDirs: provider?.localPath ? [provider.localPath] : [],
+    agent: 'claude'
   })
   ctx.go({ view: 'project', id: link.consumerId, tab: 'terminal' })
 }

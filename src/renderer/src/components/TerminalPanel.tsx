@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import type { Checkpoint, ClaudeSession } from '../../../shared/types'
+import type { AgentId, Checkpoint, ClaudeSession } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import {
   agentTerminalFor,
@@ -16,11 +16,10 @@ import {
   isWorking,
   lastTurn,
   loadTerminals,
-  openAgentTask,
   openTerminal,
   refit,
   renameTerminal,
-  sendToTerminal,
+  promptAgent,
   setActive,
   setProjectInfo,
   stopAgent,
@@ -28,7 +27,7 @@ import {
   zoomTerminals,
   openSessionIds
 } from '../termStore'
-import { agentCommand, agentName, CONTINUED, conversationToContinue, linkedFolders, projectAgent, type ClaudeStart } from '../agentStart'
+import { agentCommand, agentName, codexReady, CONTINUED, conversationToContinue, linkedFolders, type ClaudeStart } from '../agentStart'
 import { api, confirmed } from '../ui'
 import type { ProjectTab } from './ProjectView'
 import { LinkBanner } from './LinkedProjects'
@@ -72,8 +71,14 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
     setPrompts(!prompts)
   }
 
-  // The coding agent this project's terminals start (Settings, or the project's own choice).
-  const agent = projectAgent(ctx.db, projectId)
+  // The switch shows only once Codex is installed and signed in: until then everything is Claude Code, as before.
+  const [codexOk, setCodexOk] = useState(false)
+  useEffect(() => void codexReady().then(setCodexOk), [])
+  // The agent this tab's buttons and prompts use: what the switch shows, Claude Code unless you pick Codex.
+  // Never saved; each project starts on Claude Code.
+  const [picked, setPicked] = useState<AgentId>('claude')
+  useEffect(() => setPicked('claude'), [projectId])
+  const agent: AgentId = codexOk ? picked : 'claude'
   const name = agentName(agent)
   // Codex picks its own most recent conversation; Vibeloft reads only Claude Code's.
   const codex = agent === 'codex'
@@ -203,22 +208,17 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
       if (activeId) setActive(projectId, activeId)
     }
   }
-  /** Start the project's agent: carry on with the last conversation or start a new one (Settings decides the default). */
+  /** Start the picked agent: carry on with the last conversation or start a new one (Settings decides the default). */
   const startAgent = async (how: ClaudeStart): Promise<void> => {
-    const { command, title } = await agentCommand(ctx.db, projectId, openSessionIds(projectId), how)
+    const { command, title } = await agentCommand(ctx.db, projectId, agent, openSessionIds(projectId), how)
     await startCommand(command, title)
   }
   const startShell = (): void => void startCommand('', 'Shell')
 
   /** Send a prompt to the agent session you're looking at (or the newest one, or a new one). */
   const sendPrompt = async (text: string, title: string): Promise<void> => {
-    const target = agentTerminalFor(projectId, focusedId)
-    if (target) {
-      if (target !== activeId && target !== right) setActive(projectId, target)
-      sendToTerminal(target, text)
-    } else {
-      await openAgentTask(projectId, { title: title.slice(0, 40), prompt: text, plan: false }).catch((e) => setToast({ tone: 'bad', text: errText(e) }))
-    }
+    const r = await promptAgent(projectId, focusedId, text, title, agent).catch((e) => void setToast({ tone: 'bad', text: errText(e) }))
+    if (r?.existing && r.id !== activeId && r.id !== right) setActive(projectId, r.id)
   }
 
   const undoTo = async (cp: Checkpoint): Promise<boolean> => {
@@ -329,7 +329,7 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
 
   const turn = lastTurn(focusedId)
   const showTurn = turn && !turn.dismissed && turn.changes.length > 0
-  const hasAgent = !!agentTerminalFor(projectId, focusedId)
+  const hasAgent = !!agentTerminalFor(projectId, focusedId, agent)
   // Codex continues its most recent conversation in this folder: the newest Codex tab still running here.
   const openLast = codex ? ([...list].reverse().find((t) => t.agent === 'codex' && !t.exited && !t.claudeEnded)?.id ?? null) : !lastConv ? lastOpenTab : null
   const agentOf = (id: string | null): string => agentName(list.find((t) => t.id === id)?.agent)
@@ -441,6 +441,22 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
           onResume={(s) => void startCommand(`claude --resume ${s.id}`, CONTINUED)}
           onZoom={zoomTerminals}
         />
+        {codexOk && (
+          <div className="agent-switch" role="radiogroup" aria-label="Coding agent">
+            {(['claude', 'codex'] as AgentId[]).map((id) => (
+              <button
+                key={id}
+                role="radio"
+                aria-checked={agent === id}
+                className={`btn small-btn ${agent === id ? 'on' : ''}`}
+                onClick={() => setPicked(id)}
+                title={`Buttons and prompts in this Terminal tab use ${agentName(id)}. Open tabs keep their own agent.`}
+              >
+                {agentName(id)}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="grow" />
         <div className="term-tools">
           <button className={`btn small-btn ${prompts ? 'on' : ''}`} onClick={togglePrompts} title="Show the quick prompts and the bugs & features picker" aria-pressed={prompts}>

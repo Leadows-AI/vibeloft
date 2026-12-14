@@ -31,8 +31,6 @@ export interface Project {
   architecture: string
   architectureUpdatedAt: string | null
   claudeSessionId: string | null
-  /** The coding agent this project's terminals start; null/missing: Settings › Coding agent. */
-  agent?: AgentId | null
   lastSyncedAt: string | null
   createdAt: string
 }
@@ -154,8 +152,6 @@ export interface Settings {
   /** 'system' follows the Windows / macOS appearance setting. */
   theme: 'dark' | 'light' | 'system'
   model: string
-  /** The coding agent terminals start unless a project picks its own; unset = Claude Code. */
-  agent?: AgentId
   /** Model for Codex terminals; unset/empty = the one in Codex's own config. */
   codexModel?: string
   projectsRoot: string | null
@@ -360,6 +356,8 @@ export type AgentEventKind = 'sessionStart' | 'promptSent' | 'aboutToEdit' | 'ne
 export interface AgentStatus {
   id: AgentId
   installed: boolean
+  /** Installed and signed in (Codex: `codex login status`): only then is it offered in the Terminal tab. */
+  ready: boolean
   /** Models to offer (Codex: from its own model list); empty = use the built-in list. */
   models: { id: string; label: string }[]
 }
@@ -626,7 +624,7 @@ export interface VibeApi {
 
   termCreate(projectId: string, opts: { title?: string; command?: string; cols?: number; rows?: number }): Promise<TerminalInfo>
   /** Start the project's coding agent in a new terminal with a task as its first prompt. */
-  termAgentTask(projectId: string, opts: { title: string; prompt: string; plan: boolean; addDirs?: string[] }): Promise<TerminalInfo>
+  termAgentTask(projectId: string, opts: { title: string; prompt: string; plan: boolean; addDirs?: string[]; agent: AgentId }): Promise<TerminalInfo>
   /** Which coding agents are installed, and the models they offer. */
   agentsStatus(): Promise<AgentStatus[]>
   termList(projectId: string): Promise<TerminalInfo[]>
@@ -634,6 +632,8 @@ export interface VibeApi {
   termWrite(id: string, data: string): void
   termResize(id: string, cols: number, rows: number): void
   termKill(id: string): Promise<void>
+  /** A program, not the bare shell, is in the terminal's foreground. */
+  termAgentRunning(id: string): Promise<boolean>
   termCloseProject(projectId: string): Promise<void>
   termScripts(projectId: string): Promise<{ label: string; command: string }[]>
   termRename(id: string, title: string): Promise<void>

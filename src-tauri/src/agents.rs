@@ -32,12 +32,6 @@ pub fn agent_of(command: &str) -> Option<&'static str> {
     known(command.split_whitespace().next()?)
 }
 
-/// The agent a project's terminals start: the project's own choice, else Settings, else Claude Code.
-pub fn for_project(db: &Value, project_id: &str) -> &'static str {
-    let project = db["projects"].as_array().and_then(|ps| ps.iter().find(|p| p["id"] == project_id));
-    project.and_then(|p| p["agent"].as_str()).and_then(known).or_else(|| db["settings"]["agent"].as_str().and_then(known)).unwrap_or(CLAUDE)
-}
-
 pub fn name(agent: &str) -> &'static str {
     if agent == CODEX { "Codex" } else { "Claude Code" }
 }
@@ -97,10 +91,17 @@ fn models_from(j: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// Installed and signed in: the Terminal tab offers an agent only then.
+fn ready(agent: &'static str) -> bool {
+    let Ok(exe) = executable(agent) else { return false };
+    // Claude Code's sign-in shows in Settings › Claude account; Codex says it with an exit code.
+    agent != CODEX || crate::util::run(&exe.to_string_lossy(), &["login", "status"], None, None).is_ok()
+}
+
 fn status() -> Value {
     Value::Array(
         ALL.iter()
-            .map(|a| json!({ "id": a, "installed": executable(a).is_ok(), "models": if *a == CODEX { codex_models() } else { vec![] } }))
+            .map(|a| json!({ "id": a, "installed": executable(a).is_ok(), "ready": ready(a), "models": if *a == CODEX { codex_models() } else { vec![] } }))
             .collect(),
     )
 }
@@ -116,17 +117,6 @@ mod tests {
         assert_eq!(agent_of("claudex"), None);
         assert_eq!(agent_of("npm run dev"), None);
         assert_eq!(agent_of(""), None);
-    }
-    #[test]
-    fn project_choice_then_settings_then_claude() {
-        let db = json!({
-            "settings": { "agent": "codex" },
-            "projects": [{ "id": "a", "agent": "claude" }, { "id": "b", "agent": null }, { "id": "c", "agent": "nope" }]
-        });
-        assert_eq!(for_project(&db, "a"), CLAUDE);
-        assert_eq!(for_project(&db, "b"), CODEX);
-        assert_eq!(for_project(&db, "c"), CODEX);
-        assert_eq!(for_project(&json!({ "projects": [] }), "x"), CLAUDE);
     }
     #[test]
     fn codex_model_list() {
