@@ -47,7 +47,8 @@ export const CALLS = {
   exportArchitecture: 'arch:export',
 
   termCreate: 'term:create',
-  termClaudeTask: 'term:claudeTask',
+  termAgentTask: 'term:agentTask',
+  agentsStatus: 'agents:status',
   termList: 'term:list',
   termBacklog: 'term:backlog',
   termKill: 'term:kill',

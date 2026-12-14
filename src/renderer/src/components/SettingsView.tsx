@@ -3,7 +3,8 @@ import { PrivacyPanel } from './PrivacyPanel'
 import { AppTools } from './AppTools'
 import { Icon, type IconName } from '../icons'
 import mark from '../assets/vibeloft-mark.svg'
-import type { ClaudeAccount, GoogleFontInfo, SetupStatus } from '../../../shared/types'
+import type { AgentId, AgentStatus, ClaudeAccount, GoogleFontInfo, SetupStatus } from '../../../shared/types'
+import { AGENTS, agentName } from '../agentStart'
 import type { AppCtx } from '../App'
 import { api, confirmed, Field } from '../ui'
 import { themeIconUrl } from '../fileIcons'
@@ -29,10 +30,11 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'about', label: 'About Leadows' }
 ]
 
-/** The tabs inside Setup: what's installed, Claude Code, GitHub. */
-type SetupTab = 'check' | 'claude' | 'github'
+/** The tabs inside Setup: what's installed, which coding agent, Claude Code, GitHub. */
+type SetupTab = 'check' | 'agent' | 'claude' | 'github'
 const SETUP_TABS: { id: SetupTab; label: string }[] = [
   { id: 'check', label: 'Setup check' },
+  { id: 'agent', label: 'Coding agent' },
   { id: 'claude', label: 'Claude Code' },
   { id: 'github', label: 'GitHub' }
 ]
@@ -111,8 +113,10 @@ export function SettingsView({ ctx }: { ctx: AppCtx }): ReactNode {
   const [gh, setGh] = useState<{ ok: boolean; message: string } | null>(null)
   const [acct, setAcct] = useState<ClaudeAccount | null>(null)
   const [setupSt, setSetup] = useState<SetupStatus | null>(null)
+  const [agents, setAgents] = useState<AgentStatus[]>([])
 
   useEffect(() => {
+    api.agentsStatus().then(setAgents, () => {})
     api.ghStatus().then(setGh)
     api.accountStatus().then(setAcct, () => {})
     api.setupStatus().then(setSetup, () => {})
@@ -297,6 +301,9 @@ export function SettingsView({ ctx }: { ctx: AppCtx }): ReactNode {
                 <p className="muted small">What Vibeloft needs on this computer. Install buttons run each tool’s official installer.</p>
                 <SetupCheck onChange={setSetup} />
               </section>
+            )}
+            {setupTab === 'agent' && (
+              <AgentCard agent={s.agent ?? 'claude'} codexModel={s.codexModel ?? ''} status={agents} save={save} />
             )}
             {setupTab === 'claude' && (
               <>
@@ -907,5 +914,59 @@ function FontField(props: {
         )}
       </div>
     </Field>
+  )
+}
+
+/** Settings › Setup › Coding agent: which agent terminals start, and Codex's model. */
+function AgentCard(props: {
+  agent: AgentId
+  codexModel: string
+  status: AgentStatus[]
+  save: (patch: { agent?: AgentId; codexModel?: string }) => Promise<void>
+}): ReactNode {
+  const codexModels = props.status.find((a) => a.id === 'codex')?.models ?? []
+  const installed = (id: AgentId): boolean | undefined => props.status.find((a) => a.id === id)?.installed
+  return (
+    <>
+      <section className="card">
+        <h3>Coding agent</h3>
+        <Field
+          label="Terminals start"
+          hint="What New conversation, Continue and Work on this start in a project's Terminal tab. A project can use a different one: Edit project › Coding agent. Commit messages, architecture, report summaries and help answers still use Claude Code."
+        >
+          <div className="learn-modes">
+            {(Object.keys(AGENTS) as AgentId[]).map((id) => (
+              <label key={id} className={`learn-mode ${props.agent === id ? 'on' : ''}`}>
+                <input type="radio" name="agent" checked={props.agent === id} onChange={() => void props.save({ agent: id })} />
+                <span>
+                  <b>{agentName(id)}</b>
+                  <span className="muted small">
+                    {installed(id) === false
+                      ? `Not found on this computer. Install ${agentName(id)} and sign in to it first.`
+                      : id === 'claude'
+                        ? 'Anthropic’s coding agent. Undo, exact “finished” alerts, History and usage.'
+                        : 'OpenAI’s coding agent. Undo and “finished” alerts (from the terminal going quiet); History stays in Codex (codex resume).'}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </Field>
+      </section>
+      <section className="card">
+        <h3>Codex model</h3>
+        <Field label="Model" hint="Used by every Codex terminal Vibeloft opens. Default uses the model in your Codex settings (~/.codex/config.toml). Type /model in a terminal to switch just that session.">
+          <select className="input" value={props.codexModel} onChange={(e) => void props.save({ codexModel: e.target.value })}>
+            <option value="">Default (from Codex settings)</option>
+            {codexModels.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+            {props.codexModel && !codexModels.some((m) => m.id === props.codexModel) && <option value={props.codexModel}>{props.codexModel}</option>}
+          </select>
+        </Field>
+      </section>
+    </>
   )
 }

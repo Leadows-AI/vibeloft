@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import type { ClaudeSession } from '../../../../shared/types'
+import type { AgentId, ClaudeSession } from '../../../../shared/types'
+import { AGENTS, agentName } from '../../agentStart'
 import { Icon } from '../../icons'
 import { Dropdown } from './Dropdown'
 import { HistoryList } from './HistoryMenu'
@@ -10,6 +11,8 @@ import { StartOptions } from './StartMenu'
 
 export function NewMenu(props: {
   projectId: string
+  /** The agent this project's terminals start. */
+  agent: AgentId
   linked: { name: string; path: string }[]
   /** Name of the conversation Continue would reopen; null when there is none. */
   lastName: string | null
@@ -59,7 +62,7 @@ export function NewMenu(props: {
         </>
       }
       className="btn small-btn primary new-menu-btn"
-      title="New terminal: continue or start a Claude Code conversation, open a shell or run a script"
+      title={`New terminal: continue or start a ${agentName(props.agent)} conversation, open a shell or run a script`}
       align="left"
       width={400}
       onOpen={() => {
@@ -72,7 +75,7 @@ export function NewMenu(props: {
           {view === 'options' && (
             <>
               {back}
-              <StartOptions linked={props.linked} findLast={props.findLast} onStart={props.onStart} close={close} />
+              <StartOptions agent={props.agent} linked={props.linked} findLast={props.findLast} onStart={props.onStart} close={close} />
             </>
           )}
           {view === 'history' && (
@@ -97,12 +100,14 @@ export function NewMenu(props: {
               {item(close, props.onNew, 'New conversation', 'Fresh context')}
               <button role="menuitem" onClick={() => setView('options')}>
                 <b>New conversation with options…</b>
-                <span>Mode, model and linked projects</span>
+                <span>Agent, mode, model and linked projects</span>
               </button>
-              <button role="menuitem" onClick={() => setView('history')}>
-                <b>Resume a conversation…</b>
-                <span>Pick one from this project's history</span>
-              </button>
+              {AGENTS[props.agent].history && (
+                <button role="menuitem" onClick={() => setView('history')}>
+                  <b>Resume a conversation…</b>
+                  <span>Pick one from this project's {agentName(props.agent)} history</span>
+                </button>
+              )}
               <hr />
               {item(close, props.onShell, 'Shell', 'A plain terminal in this project')}
               {props.scripts.length > 0 && <div className="menu-label">Run script</div>}

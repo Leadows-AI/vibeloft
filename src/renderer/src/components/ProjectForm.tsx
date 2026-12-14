@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { KINDS, kindInfo } from '../kinds'
-import type { GhRepo, Project } from '../../../shared/types'
+import type { AgentId, GhRepo, Project } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import { Icon, type IconName } from '../icons'
+import { AGENTS, agentName } from '../agentStart'
 import { api, Field, Modal, nowIso, uid } from '../ui'
 import { AccountField, useGhAccounts } from './GithubAccounts'
 
@@ -254,6 +255,16 @@ export function ProjectForm(props: {
           <option value="active">Active</option>
           <option value="paused">Paused</option>
           <option value="delivered">Delivered</option>
+        </select>
+      </Field>
+      <Field label="Coding agent" hint="What this project's Terminal tab starts. Default follows Settings › Setup › Coding agent.">
+        <select className="input" value={p.agent ?? ''} onChange={(e) => set('agent', (e.target.value || null) as Project['agent'])}>
+          <option value="">Default ({agentName(db.settings.agent)})</option>
+          {(Object.keys(AGENTS) as AgentId[]).map((id) => (
+            <option key={id} value={id}>
+              {agentName(id)}
+            </option>
+          ))}
         </select>
       </Field>
       <Field label="GitHub repository" hint="owner/name or a GitHub link. Bugs and features sync with its Issues.">

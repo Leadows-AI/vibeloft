@@ -31,6 +31,8 @@ export interface Project {
   architecture: string
   architectureUpdatedAt: string | null
   claudeSessionId: string | null
+  /** The coding agent this project's terminals start; null/missing: Settings › Coding agent. */
+  agent?: AgentId | null
   lastSyncedAt: string | null
   createdAt: string
 }
@@ -152,6 +154,10 @@ export interface Settings {
   /** 'system' follows the Windows / macOS appearance setting. */
   theme: 'dark' | 'light' | 'system'
   model: string
+  /** The coding agent terminals start unless a project picks its own; unset = Claude Code. */
+  agent?: AgentId
+  /** Model for Codex terminals; unset/empty = the one in Codex's own config. */
+  codexModel?: string
   projectsRoot: string | null
   /** What the Claude Code button does: carry on with the last conversation (default) or start a new one. */
   claudeStart?: 'continue' | 'new'
@@ -300,12 +306,16 @@ export interface TerminalInfo {
   title: string
   command: string | null
   exited: boolean
+  /** The coding agent this terminal was started with (null: a shell or a script). */
+  agent?: AgentId | null
   /** The Claude Code conversation this terminal is in, once known. */
   sessionId?: string
   /** That conversation's name (shown when you hover the tab). */
   conversation?: string
-  /** Claude Code ended in this tab (/exit…); what's left is a plain shell. */
+  /** The agent ended in this tab (/exit…); what's left is a plain shell. */
   claudeEnded?: boolean
+  /** Started with a task (Codex): the undo checkpoint saved before it read the task. */
+  checkpoint?: string
 }
 
 /** The setup check: tools Vibeloft needs. */
@@ -337,10 +347,29 @@ export interface UpdateStatus {
   checkedAt?: string
 }
 
-/** A Claude Code hook event reported back from a terminal (see main/hooks.ts). */
-export interface ClaudeHookEvent {
+/** The coding agents Vibeloft can start in a terminal. */
+export type AgentId = 'claude' | 'codex'
+
+/**
+ * What happened in an agent's terminal, the same for every agent: each agent's
+ * own events (Claude Code's hooks…) are translated into these in the backend.
+ */
+export type AgentEventKind = 'sessionStart' | 'promptSent' | 'aboutToEdit' | 'needsYou' | 'notice' | 'finished' | 'failed' | 'ended' | 'cleared'
+
+/** Whether each agent's command-line tool is on this computer, and the models it offers. */
+export interface AgentStatus {
+  id: AgentId
+  installed: boolean
+  /** Models to offer (Codex: from its own model list); empty = use the built-in list. */
+  models: { id: string; label: string }[]
+}
+
+/** An event reported back from an agent's terminal (see hooks.rs). */
+export interface AgentEvent {
   terminalId: string
-  event: 'SessionStart' | 'UserPromptSubmit' | 'Notification' | 'Stop' | 'StopFailure' | 'SessionEnd' | 'PreToolUse'
+  kind: AgentEventKind
+  /** The agent's own name for it (Claude Code: the hook's name), for details only. */
+  event: string
   sessionId?: string
   /** SessionEnd: why Claude Code ended (clear, logout, prompt_input_exit, other…). */
   reason?: string
@@ -596,7 +625,10 @@ export interface VibeApi {
   exportArchitecture(projectId: string): Promise<string>
 
   termCreate(projectId: string, opts: { title?: string; command?: string; cols?: number; rows?: number }): Promise<TerminalInfo>
-  termClaudeTask(projectId: string, opts: { title: string; prompt: string; plan: boolean; addDirs?: string[] }): Promise<TerminalInfo>
+  /** Start the project's coding agent in a new terminal with a task as its first prompt. */
+  termAgentTask(projectId: string, opts: { title: string; prompt: string; plan: boolean; addDirs?: string[] }): Promise<TerminalInfo>
+  /** Which coding agents are installed, and the models they offer. */
+  agentsStatus(): Promise<AgentStatus[]>
   termList(projectId: string): Promise<TerminalInfo[]>
   termBacklog(id: string): Promise<string>
   termWrite(id: string, data: string): void
@@ -606,7 +638,7 @@ export interface VibeApi {
   termScripts(projectId: string): Promise<{ label: string; command: string }[]>
   termRename(id: string, title: string): Promise<void>
   /** Claude Code hook events (prompt sent, needs you, finished). */
-  onTermHook(cb: (e: ClaudeHookEvent) => void): () => void
+  onTermHook(cb: (e: AgentEvent) => void): () => void
   /** Claude Code tokens and cost in this project (from Claude Code's own files). */
   claudeUsage(projectId: string): Promise<ClaudeUsage>
   /** The repository's .vibeloft/project.json, or null when it has none. */

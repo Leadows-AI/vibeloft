@@ -283,6 +283,35 @@ fn file_since(project_id: &str, base: &str, project_path: &str) -> Res {
 
 /// Put the folder back the way it was at a checkpoint. The current state is
 /// saved as a new checkpoint first, so the undo itself can be undone.
+/// Of the files Undo is about to put back, those whose staged copy is exactly what's on
+/// disk now, i.e. the work being undone (Commit stages everything when it opens). A
+/// version you staged yourself and then kept editing differs from the disk: it's kept.
+fn staged_as_on_disk(cwd: &Path, paths: &[String]) -> Vec<String> {
+    let names = |extra: &[&str]| -> Vec<String> {
+        let mut out = Vec::new();
+        for chunk in paths.chunks(100) {
+            // Literal paths (a[1].txt is not a pattern); no renames, so both sides of one are listed.
+            let mut args: Vec<String> = ["--literal-pathspecs", "diff", "--name-only", "--no-renames", "-z"].iter().chain(extra).map(|s| s.to_string()).collect();
+            args.push("--".into());
+            args.extend(chunk.iter().cloned());
+            out.extend(git(cwd, &args).unwrap_or_default().split('\0').filter(|p| !p.is_empty()).map(str::to_owned));
+        }
+        out
+    };
+    let unstaged = names(&[]); // the disk differs from what's staged
+    names(&["--cached"]).into_iter().filter(|p| !unstaged.contains(p)).collect()
+}
+
+/// Undo puts files back on disk only; a staged copy of what was undone would otherwise
+/// still go into the next commit.
+fn unstage(cwd: &Path, paths: &[String]) {
+    for chunk in paths.chunks(100) {
+        let mut args = vec!["--literal-pathspecs".to_string(), "reset".into(), "-q".into(), "--".into()];
+        args.extend(chunk.iter().cloned());
+        let _ = git(cwd, &args); // no commit yet: nothing to unstage against
+    }
+}
+
 fn restore_checkpoint(project_id: &str, id: &str) -> Res {
     if !is_checkpoint_id(id) {
         return Err("Unknown checkpoint.".into());
@@ -303,8 +332,9 @@ fn restore_checkpoint(project_id: &str, id: &str) -> Res {
         let path_of = |c: &Value| c["path"].as_str().unwrap_or_default().to_string();
         let to_restore: Vec<String> = changes.iter().filter(|c| c["status"] != "added").map(path_of).collect();
         let to_delete: Vec<String> = changes.iter().filter(|c| c["status"] == "added").map(path_of).collect();
+        let undone_staged = staged_as_on_disk(&r.cwd, &[to_restore.clone(), to_delete.clone()].concat());
         for chunk in to_restore.chunks(100) {
-            let mut args = with(raw_opts(&r.cwd), &["restore", &format!("--source={commit}"), "--worktree", "--"]);
+            let mut args = with(raw_opts(&r.cwd), &["--literal-pathspecs", "restore", &format!("--source={commit}"), "--worktree", "--"]);
             args.extend(chunk.iter().cloned());
             git(&r.cwd, &args)?;
         }
@@ -313,6 +343,7 @@ fn restore_checkpoint(project_id: &str, id: &str) -> Res {
                 let _ = fs::remove_file(r.cwd.join(p));
             }
         }
+        unstage(&r.cwd, &undone_staged);
         restored += to_restore.len();
         deleted += to_delete.len();
     }
@@ -322,6 +353,63 @@ fn restore_checkpoint(project_id: &str, id: &str) -> Res {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn undo_unstages_only_the_undone_work() {
+        let d = std::env::temp_dir().join(format!("vibeloft-unstage-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let g = |a: &[&str]| git(&d, a).unwrap();
+        g(&["init", "-q"]);
+        fs::write(d.join("calc.py"), "a - b\n").unwrap();
+        fs::write(d.join("notes.md"), "v0\n").unwrap();
+        g(&["add", "."]);
+        g(&["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init"]);
+        // You staged a version of notes.md (X), then kept editing it (Y). Checkpoint.
+        fs::write(d.join("notes.md"), "X\n").unwrap();
+        g(&["add", "notes.md"]);
+        fs::write(d.join("notes.md"), "Y\n").unwrap();
+        // The agent edits notes.md and calc.py and adds new.py; Commit stages the agent's calc.py and new.py.
+        fs::write(d.join("notes.md"), "Z\n").unwrap();
+        fs::write(d.join("calc.py"), "a + b\n").unwrap();
+        fs::write(d.join("new.py"), "x\n").unwrap();
+        g(&["add", "calc.py", "new.py"]);
+        fs::write(d.join("scratch.py"), "y\n").unwrap(); // created by the agent, never staged
+        let paths = ["calc.py", "new.py", "notes.md", "scratch.py"].map(String::from).to_vec();
+        let undone = staged_as_on_disk(&d, &paths);
+        assert_eq!(undone, ["calc.py", "new.py"]);
+        // Undo puts the files back as at the checkpoint…
+        fs::write(d.join("calc.py"), "a - b\n").unwrap();
+        fs::write(d.join("notes.md"), "Y\n").unwrap();
+        fs::remove_file(d.join("new.py")).unwrap();
+        fs::remove_file(d.join("scratch.py")).unwrap();
+        unstage(&d, &undone);
+        // …the agent's staged work is gone, your staged X is kept.
+        assert_eq!(g(&["show", ":notes.md"]), "X\n");
+        assert_eq!(g(&["status", "--porcelain"]), "MM notes.md\n");
+        let _ = fs::remove_dir_all(&d);
+    }
+    #[test]
+    fn undo_paths_are_literal_and_renames_split() {
+        let d = std::env::temp_dir().join(format!("vibeloft-literal-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let g = |a: &[&str]| git(&d, a).unwrap();
+        g(&["init", "-q"]);
+        for f in ["a[1].txt", "a1.txt", "old.py"] {
+            fs::write(d.join(f), "v0\n").unwrap();
+        }
+        g(&["add", "."]);
+        g(&["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init"]);
+        for f in ["a[1].txt", "a1.txt"] {
+            fs::write(d.join(f), "v1\n").unwrap();
+        }
+        g(&["mv", "old.py", "new.py"]);
+        g(&["add", "-A"]);
+        let paths = ["a[1].txt", "old.py", "new.py"].map(String::from).to_vec();
+        // a1.txt matches the pattern a[1].txt but isn't being undone; both sides of the rename are.
+        assert_eq!(staged_as_on_disk(&d, &paths), ["a[1].txt", "new.py", "old.py"]);
+        let _ = fs::remove_dir_all(&d);
+    }
     #[test]
     fn name_status() {
         let c = parse_name_status("A\0new.txt\0D\0gone.txt\0M\0a b.txt\0");

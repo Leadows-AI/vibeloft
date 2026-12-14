@@ -2,8 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState, type DragEvent, type React
 import type { Checkpoint, ClaudeSession } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import {
+  agentTerminalFor,
   attach,
-  claudeTerminalFor,
   clearFind,
   closeTerminal,
   detachVisible,
@@ -16,19 +16,19 @@ import {
   isWorking,
   lastTurn,
   loadTerminals,
-  openClaudeTask,
+  openAgentTask,
   openTerminal,
   refit,
   renameTerminal,
   sendToTerminal,
   setActive,
   setProjectInfo,
-  stopClaude,
+  stopAgent,
   useTerminals,
   zoomTerminals,
   openSessionIds
 } from '../termStore'
-import { claudeCommand, CONTINUED, conversationToContinue, linkedFolders, type ClaudeStart } from '../claudeStart'
+import { agentCommand, agentName, CONTINUED, conversationToContinue, linkedFolders, projectAgent, type ClaudeStart } from '../agentStart'
 import { api, confirmed } from '../ui'
 import type { ProjectTab } from './ProjectView'
 import { LinkBanner } from './LinkedProjects'
@@ -72,7 +72,12 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
     setPrompts(!prompts)
   }
 
-  // Projects linked to this one (API used or provided): Claude can read them too.
+  // The coding agent this project's terminals start (Settings, or the project's own choice).
+  const agent = projectAgent(ctx.db, projectId)
+  const name = agentName(agent)
+  // Codex picks its own most recent conversation; Vibeloft reads only Claude Code's.
+  const codex = agent === 'codex'
+  // Projects linked to this one (API used or provided): the agent can read them too.
   const linked = linkedFolders(ctx.db, projectId)
   // "Continue" reopens the project's last conversation; it's off when there is
   // none, or when that one is already open in a terminal here.
@@ -98,8 +103,9 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
   const termKey = list.map((t) => `${t.id}:${t.title}:${t.exited ? 1 : 0}:${t.sessionId ?? ''}:${t.claudeEnded ? 1 : 0}`).join('|')
   useEffect(refreshLast, [projectId, termKey])
   const lastName = lastConv ? (lastConv.title || lastConv.firstPrompt || 'Untitled conversation').replace(/\s+/g, ' ').trim() : ''
-  const continueTitle =
-    lastConv === undefined
+  const continueTitle = codex
+    ? 'Continue your most recent Codex conversation in this folder'
+    : lastConv === undefined
       ? 'Looking for your last conversation…'
       : lastConv
         ? `Continue your last conversation: ${lastName.slice(0, 80)}`
@@ -172,6 +178,11 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
   }, [])
 
   useEffect(() => {
+    const onError = (e: Event): void => setToast({ tone: 'bad', text: errText({ message: (e as CustomEvent<string>).detail }) })
+    window.addEventListener('vibeloft:terminal-error', onError)
+    return () => window.removeEventListener('vibeloft:terminal-error', onError)
+  }, [])
+  useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(null), toast.tone === 'ok' ? 6000 : 12000)
     return () => clearTimeout(t)
@@ -179,28 +190,34 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
 
   // ---------- actions ----------
   const startCommand = async (command: string, title: string): Promise<void> => {
-    const id = await openTerminal(projectId, { title, command })
+    let id: string
+    try {
+      id = await openTerminal(projectId, { title, command })
+    } catch (e) {
+      setToast({ tone: 'bad', text: errText(e) }) // e.g. the project's folder is gone
+      return
+    }
     if (pane === 'right' && split) {
       setRightId(id)
       // openTerminal made it the left one; put the previous left back.
       if (activeId) setActive(projectId, activeId)
     }
   }
-  /** Start Claude Code: carry on with the last conversation or start a new one (Settings decides the default). */
-  const startClaude = async (how: ClaudeStart): Promise<void> => {
-    const { command, title } = await claudeCommand(ctx.db, projectId, openSessionIds(projectId), how)
+  /** Start the project's agent: carry on with the last conversation or start a new one (Settings decides the default). */
+  const startAgent = async (how: ClaudeStart): Promise<void> => {
+    const { command, title } = await agentCommand(ctx.db, projectId, openSessionIds(projectId), how)
     await startCommand(command, title)
   }
   const startShell = (): void => void startCommand('', 'Shell')
 
-  /** Send a prompt to the Claude session you're looking at (or the newest one, or a new one). */
+  /** Send a prompt to the agent session you're looking at (or the newest one, or a new one). */
   const sendPrompt = async (text: string, title: string): Promise<void> => {
-    const target = claudeTerminalFor(projectId, focusedId)
+    const target = agentTerminalFor(projectId, focusedId)
     if (target) {
       if (target !== activeId && target !== right) setActive(projectId, target)
       sendToTerminal(target, text)
     } else {
-      await openClaudeTask(projectId, { title: title.slice(0, 40), prompt: text, plan: false })
+      await openAgentTask(projectId, { title: title.slice(0, 40), prompt: text, plan: false }).catch((e) => setToast({ tone: 'bad', text: errText(e) }))
     }
   }
 
@@ -312,7 +329,10 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
 
   const turn = lastTurn(focusedId)
   const showTurn = turn && !turn.dismissed && turn.changes.length > 0
-  const hasClaude = !!claudeTerminalFor(projectId, focusedId)
+  const hasAgent = !!agentTerminalFor(projectId, focusedId)
+  // Codex continues its most recent conversation in this folder: the newest Codex tab still running here.
+  const openLast = codex ? ([...list].reverse().find((t) => t.agent === 'codex' && !t.exited && !t.claudeEnded)?.id ?? null) : !lastConv ? lastOpenTab : null
+  const agentOf = (id: string | null): string => agentName(list.find((t) => t.id === id)?.agent)
 
   const paneView = (side: 'left' | 'right', id: string | null): ReactNode => (
     <div
@@ -334,12 +354,12 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
       {id && isWorking(id) && (
         <div className="claude-working">
           <span className="working-dot" />
-          <span>Claude is working…</span>
+          <span>{agentOf(id)} is working…</span>
           <button
             className="btn small-btn stop-claude"
             onMouseDown={(e) => e.stopPropagation()}
-            onClick={() => stopClaude(id)}
-            title="Stop Claude's current reply. The conversation stays: type what to do instead."
+            onClick={() => stopAgent(id)}
+            title={`Stop ${agentOf(id)}'s current reply. The conversation stays: type what to do instead.`}
           >
             <Icon name="stop" size={13} /> Stop <kbd>Esc</kbd>
           </button>
@@ -359,11 +379,11 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
                 className={`term-tab ${t.id === activeId ? 'on' : ''} ${t.id === right ? 'on-right' : ''} ${t.exited ? 'exited' : ''}`}
                 onClick={() => pickTab(t.id)}
                 onDoubleClick={() => setRenaming({ id: t.id, title: t.title })}
-                title={`${t.claudeEnded ? 'Claude Code has ended here; this is now a plain shell.\n' : ''}${t.conversation ? `Conversation: ${t.conversation}\n` : ''}${t.command ?? 'Shell'}\n(double-click to rename)`}
+                title={`${t.claudeEnded ? `${agentName(t.agent)} has ended here; this is now a plain shell.\n` : ''}${t.conversation ? `Conversation: ${t.conversation}\n` : ''}${t.command ?? 'Shell'}\n(double-click to rename)`}
               >
                 <span
                   className={`term-dot ${t.exited ? '' : isWaiting(t.id) ? 'waiting' : 'live'}`}
-                  title={isWaiting(t.id) ? 'Claude finished or is waiting for you' : t.exited ? 'Exited' : 'Running'}
+                  title={isWaiting(t.id) ? `${agentName(t.agent)} finished or is waiting for you` : t.exited ? 'Exited' : 'Running'}
                 />
                 {renaming?.id === t.id ? (
                   <input
@@ -405,15 +425,16 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
         <NewMenu
           projectId={projectId}
           linked={linked}
-          lastName={lastConv ? lastName : null}
-          lastOpen={!lastConv && !!lastOpenTab}
+          agent={agent}
+          lastName={codex ? 'Most recent Codex conversation in this folder' : lastConv ? lastName : null}
+          lastOpen={!!openLast}
           continueTitle={continueTitle}
           onOpen={refreshLast}
           reopen={reopenNames}
           scripts={scripts}
           findLast={() => conversationToContinue(projectId, openSessionIds(projectId))}
-          onContinue={() => (!lastConv && lastOpenTab ? pickTab(lastOpenTab) : void startClaude('continue'))}
-          onNew={() => void startClaude('new')}
+          onContinue={() => (openLast ? pickTab(openLast) : void startAgent('continue'))}
+          onNew={() => void startAgent('new')}
           onReopen={() => void reopenAll()}
           onShell={startShell}
           onStart={(command, title) => void startCommand(command, title)}
@@ -450,7 +471,7 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
           <button
             className={`btn small-btn ${showChanges ? 'on' : ''}`}
             onClick={() => setShowChanges((v) => !v)}
-            title="Show the files Claude changed"
+            title={`Show the files ${name} changed`}
             aria-pressed={showChanges}
           >
             <Icon name="list" size={15} /> Changes
@@ -458,7 +479,7 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
         </div>
       </div>
 
-      {prompts && <PromptBar ctx={ctx} projectId={projectId} hasClaude={hasClaude} onSend={(text, title) => void sendPrompt(text, title)} />}
+      {prompts && <PromptBar ctx={ctx} projectId={projectId} hasClaude={hasAgent} onSend={(text, title) => void sendPrompt(text, title)} />}
       <LinkBanner ctx={ctx} projectId={projectId} goTab={goTab} />
       <ClaudeStatusStrip terminalId={focusedId} />
 
@@ -498,7 +519,7 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
             </div>
             <div className="term-empty-head">
               <h3>Terminal for {project.name}</h3>
-              <p className="muted">Run Claude Code, a shell or your dev server. Terminals keep running while you switch projects.</p>
+              <p className="muted">Run {name}, a shell or your dev server. Terminals keep running while you switch projects.</p>
             </div>
             <div className="term-empty-path" title={project.localPath ?? ''}>
               <span className="muted">Opens in</span>
@@ -523,15 +544,15 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
                   </button>
                 </>
               )}
-              {lastConv && !reopen.length && (
-                <button className="btn primary" onClick={() => void startClaude('continue')} title={continueTitle}>
+              {lastConv && !codex && !reopen.length && (
+                <button className="btn primary" onClick={() => void startAgent('continue')} title={continueTitle}>
                   <Icon name="history" size={16} /> Continue last conversation
                 </button>
               )}
               <button
                 className={`btn ${lastConv || reopen.length ? '' : 'primary'}`}
-                onClick={() => void startClaude('new')}
-                title="Start a new Claude Code conversation (fresh context)"
+                onClick={() => void startAgent('new')}
+                title={`Start a new ${name} conversation (fresh context)`}
               >
                 <Icon name="sparkle" size={16} /> New conversation
               </button>
@@ -544,7 +565,7 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
               <ul>
                 <li>
                   <kbd>Shift+Enter</kbd>
-                  <span>New line in Claude</span>
+                  <span>New line in {name}</span>
                 </li>
                 <li>
                   <kbd>{api.platform === 'darwin' ? '⌘' : 'Ctrl+'}V</kbd>
@@ -610,13 +631,13 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
               <Icon name="sparkle" size={14} />
               <button
                 className="link"
-                title={`Review what Claude changed: ${turn.changes.map((c) => c.path).join(', ')}`}
+                title={`Review what ${agentOf(turn.terminalId)} changed: ${turn.changes.map((c) => c.path).join(', ')}`}
                 onClick={() => {
                   setChangesBase(turn.checkpoint)
                   setShowChanges(true)
                 }}
               >
-                Claude changed {turn.changes.length} file{turn.changes.length === 1 ? '' : 's'}
+                {agentOf(turn.terminalId)} changed {turn.changes.length} file{turn.changes.length === 1 ? '' : 's'}
               </button>
               <button className="icon-btn" title="Dismiss" aria-label="Dismiss" onClick={() => focusedId && dismissTurn(focusedId)}>
                 <Icon name="close" size={12} />

@@ -15,8 +15,8 @@ const errText = (e: unknown): string => String((e as Error)?.message ?? e).repla
 /** Open Claude Code in the app's folder, able to read the API project, with the catch-up prompt. */
 export async function updateAppWithClaude(ctx: AppCtx, link: ProjectLink, status: LinkStatus | undefined): Promise<void> {
   const provider = ctx.db.projects.find((p) => p.id === link.providerId)
-  const { openClaudeTask } = await import('../termStore')
-  await openClaudeTask(link.consumerId, {
+  const { openAgentTask } = await import('../termStore')
+  await openAgentTask(link.consumerId, {
     title: `Update for ${provider?.name ?? 'API'}`.slice(0, 40),
     prompt: updatePrompt(ctx.db, link, status),
     plan: false,
