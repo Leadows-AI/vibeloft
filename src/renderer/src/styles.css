@@ -3143,6 +3143,12 @@ kbd {
 .term-bar > .term-tabs {
   flex: 0 1 auto;
 }
+/* Which coding agent new conversations here start: shown once Codex is installed. */
+.agent-switch {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
 .term-tools {
   display: flex;
   align-items: center;

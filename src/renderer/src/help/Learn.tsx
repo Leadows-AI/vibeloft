@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AppCtx } from '../App'
 import type { ProjectTab } from '../components/ProjectView'
 import { Icon } from '../icons'
-import { claudeTerminalFor, openClaudeTask, sendToTerminal } from '../termStore'
+import { promptAgent } from '../termStore'
 import { api } from '../ui'
 import { GLOSSARY, GLOSSARY_GROUPS, type GlossaryTerm } from './glossary'
 import { isPractice, LESSONS, stepKey, type Lesson, type LessonAction, type LessonStep } from './lessons'
@@ -56,9 +56,7 @@ export function LearnSection(props: {
     }
     goTab(id, a.kind === 'tab' ? a.tab : 'terminal')
     if (a.kind === 'prompt') {
-      const t = claudeTerminalFor(id, null)
-      if (t) sendToTerminal(t, a.text)
-      else await openClaudeTask(id, { title: a.title, prompt: a.text, plan: false })
+      await promptAgent(id, null, a.text, a.title, 'claude')
     }
   }
 

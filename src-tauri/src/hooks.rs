@@ -34,6 +34,24 @@ const EVENTS: &[&str] = &["SessionStart", "UserPromptSubmit", "Notification", "S
 /// Terminals where Claude is in the middle of a turn (prompt sent, not finished yet).
 static IN_TURN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 
+/// Claude Code's hook event as the agent-neutral kind the Terminal tab reacts to
+/// (the same kinds any agent reports; see AgentEventKind in shared/types.ts).
+fn kind_of(event: &str, notification_type: Option<&str>, reason: Option<&str>) -> &'static str {
+    const NEEDS_YOU: &[&str] = &["permission_prompt", "idle_prompt", "elicitation_dialog", "agent_needs_input"];
+    match event {
+        "SessionStart" => "sessionStart",
+        "UserPromptSubmit" => "promptSent",
+        "PreToolUse" => "aboutToEdit",
+        "Notification" if notification_type.is_none_or(|t| NEEDS_YOU.contains(&t)) => "needsYou",
+        "Notification" => "notice",
+        "Stop" => "finished",
+        "StopFailure" => "failed",
+        // /clear: a new conversation starts right away in the same session.
+        "SessionEnd" if reason == Some("clear") => "cleared",
+        _ => "ended",
+    }
+}
+
 fn pct(v: &Value) -> Option<i64> {
     v.as_f64().filter(|n| n.is_finite()).map(|n| n.round().clamp(0.0, 100.0) as i64)
 }
@@ -128,6 +146,7 @@ fn on_request(mut req: Request) {
     let mut e = Map::new();
     e.insert("terminalId".into(), json!(terminal_id));
     e.insert("event".into(), json!(event));
+    e.insert("kind".into(), json!(kind_of(&event, j["notification_type"].as_str(), j["reason"].as_str())));
     let mut put = |k: &str, v: Option<String>| {
         if let Some(v) = v {
             e.insert(k.into(), json!(v));
@@ -303,6 +322,16 @@ mod tests {
         assert_eq!(output_style("teach"), Some("Learning"));
         assert_eq!(output_style("off"), None);
         assert_eq!(output_style(""), None);
+    }
+    #[test]
+    fn hook_events_as_agent_kinds() {
+        assert_eq!(kind_of("UserPromptSubmit", None, None), "promptSent");
+        assert_eq!(kind_of("Notification", None, None), "needsYou");
+        assert_eq!(kind_of("Notification", Some("permission_prompt"), None), "needsYou");
+        assert_eq!(kind_of("Notification", Some("auth_success"), None), "notice");
+        assert_eq!(kind_of("SessionEnd", None, Some("clear")), "cleared");
+        assert_eq!(kind_of("SessionEnd", None, Some("logout")), "ended");
+        assert_eq!(kind_of("StopFailure", None, None), "failed");
     }
     #[test]
     fn status_line_from_claude_data() {

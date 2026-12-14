@@ -46,6 +46,8 @@ fn arg_str(a: &Args, i: usize) -> String {
 
 const PREFIX: &str = "refs/vibeloft/checkpoints/";
 const KEEP: usize = 40;
+/// What was staged when each checkpoint was saved (a tree), so Undo can put that back too.
+const INDEX_PREFIX: &str = "refs/vibeloft/index/";
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const FIVE_MIN: u64 = 300;
 
@@ -168,10 +170,16 @@ pub fn create_checkpoint(project_id: &str, label: &str) -> Res {
     }
     let mut snaps = vec![];
     for r in &rs {
-        snaps.push((r, snapshot_tree(&r.cwd, true)?, list_in(&r.cwd)));
+        snaps.push((r, snapshot_tree(&r.cwd, true)?, list_in(&r.cwd), index_tree(&r.cwd)));
     }
+    // Reused only when both the files and what's staged are unchanged: staging a file between
+    // prompts needs a new checkpoint, or Undo would put back the older staging.
     if let Some(last) = snaps[0].2.first() {
-        if snaps.iter().all(|(_, tree, existing)| existing.first().is_some_and(|e| e["id"] == last["id"] && e["tree"] == tree.as_str())) {
+        let id = last["id"].as_str().unwrap_or_default();
+        if snaps.iter().all(|(r, tree, existing, index)| {
+            existing.first().is_some_and(|e| e["id"] == last["id"] && e["tree"] == tree.as_str())
+                && index.as_deref() == git(&r.cwd, &["rev-parse", "--verify", "--quiet", &format!("{INDEX_PREFIX}{id}")]).ok().map(|t| t.trim().to_string()).as_deref()
+        }) {
             return Ok(last.clone());
         }
     }
@@ -186,7 +194,7 @@ pub fn create_checkpoint(project_id: &str, label: &str) -> Res {
         ("GIT_COMMITTER_EMAIL", "checkpoint@vibeloft.local"),
     ];
     let mut first = Value::Null;
-    for (r, tree, existing) in &snaps {
+    for (r, tree, existing, index) in &snaps {
         let mut args = vec!["commit-tree".to_string(), tree.clone()];
         if let Some(h) = head_commit(&r.cwd) {
             args.extend(["-p".into(), h]);
@@ -194,9 +202,15 @@ pub fn create_checkpoint(project_id: &str, label: &str) -> Res {
         args.extend(["-m".into(), clean.clone()]);
         let commit = git_with(&r.cwd, &args, None, 120, &who)?.trim().to_string();
         git(&r.cwd, &["update-ref", &format!("{PREFIX}{id}"), &commit])?;
+        // Without it (e.g. a merge conflict is staged) Undo leaves the index alone.
+        if let Some(t) = index {
+            let _ = git(&r.cwd, &["update-ref", &format!("{INDEX_PREFIX}{id}"), t]);
+        }
         // Keep the most recent ones only.
         for old in existing.iter().skip(KEEP - 1) {
-            let _ = git(&r.cwd, &["update-ref", "-d", &format!("{PREFIX}{}", old["id"].as_str().unwrap_or_default())]);
+            let old = old["id"].as_str().unwrap_or_default();
+            let _ = git(&r.cwd, &["update-ref", "-d", &format!("{PREFIX}{old}")]);
+            let _ = git(&r.cwd, &["update-ref", "-d", &format!("{INDEX_PREFIX}{old}")]);
         }
         if first.is_null() {
             first = json!({ "id": id, "commit": commit, "tree": tree, "label": clean, "at": now() });
@@ -283,6 +297,31 @@ fn file_since(project_id: &str, base: &str, project_path: &str) -> Res {
 
 /// Put the folder back the way it was at a checkpoint. The current state is
 /// saved as a new checkpoint first, so the undo itself can be undone.
+/// The staged state (the index) as a tree. Written from a copy, so the real index file
+/// isn't touched. None when it can't be a tree, e.g. while a merge conflict is staged.
+fn index_tree(cwd: &Path) -> Option<String> {
+    let real = git_dir(cwd).ok()?.join("index");
+    if !real.exists() {
+        return Some(EMPTY_TREE.into()); // nothing staged yet
+    }
+    let tmp = std::env::temp_dir().join(format!("vibeloft-index-{}", uid()));
+    let t = fs::copy(&real, &tmp).ok().and_then(|_| git_with(cwd, &["write-tree"], None, 120, &[("GIT_INDEX_FILE", tmp.to_str().unwrap_or_default())]).ok());
+    let _ = fs::remove_file(&tmp);
+    t.map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
+}
+
+/// Undo puts the staged copies of the files it restores back as they were at the
+/// checkpoint: the agent's work staged since (Commit stages everything when it opens)
+/// goes, anything you had staged before comes back. Other files' staging is untouched.
+fn restore_index(cwd: &Path, tree: &str, paths: &[String]) {
+    for chunk in paths.chunks(100) {
+        // Literal paths (a[1].txt is not a pattern); paths in neither the tree nor the index are ignored.
+        let mut args = vec!["--literal-pathspecs".to_string(), "reset".into(), "-q".into(), tree.into(), "--".into()];
+        args.extend(chunk.iter().cloned());
+        let _ = git(cwd, &args);
+    }
+}
+
 fn restore_checkpoint(project_id: &str, id: &str) -> Res {
     if !is_checkpoint_id(id) {
         return Err("Unknown checkpoint.".into());
@@ -304,7 +343,7 @@ fn restore_checkpoint(project_id: &str, id: &str) -> Res {
         let to_restore: Vec<String> = changes.iter().filter(|c| c["status"] != "added").map(path_of).collect();
         let to_delete: Vec<String> = changes.iter().filter(|c| c["status"] == "added").map(path_of).collect();
         for chunk in to_restore.chunks(100) {
-            let mut args = with(raw_opts(&r.cwd), &["restore", &format!("--source={commit}"), "--worktree", "--"]);
+            let mut args = with(raw_opts(&r.cwd), &["--literal-pathspecs", "restore", &format!("--source={commit}"), "--worktree", "--"]);
             args.extend(chunk.iter().cloned());
             git(&r.cwd, &args)?;
         }
@@ -312,6 +351,11 @@ fn restore_checkpoint(project_id: &str, id: &str) -> Res {
             if !escapes(p) {
                 let _ = fs::remove_file(r.cwd.join(p));
             }
+        }
+        // Checkpoints from before 1.8 didn't save the index: it's left as it is then.
+        let index = git(&r.cwd, &["rev-parse", "--verify", "--quiet", &format!("{INDEX_PREFIX}{id}")]).unwrap_or_default();
+        if !index.trim().is_empty() {
+            restore_index(&r.cwd, index.trim(), &[to_restore.clone(), to_delete.clone()].concat());
         }
         restored += to_restore.len();
         deleted += to_delete.len();
@@ -322,6 +366,67 @@ fn restore_checkpoint(project_id: &str, id: &str) -> Res {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn repo(name: &str, files: &[&str]) -> (PathBuf, impl Fn(&[&str]) -> String) {
+        let d = std::env::temp_dir().join(format!("vibeloft-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let g = { let d = d.clone(); move |a: &[&str]| git(&d, a).unwrap() };
+        g(&["init", "-q"]);
+        for f in files {
+            fs::write(d.join(f), "v0\n").unwrap();
+        }
+        g(&["add", "."]);
+        g(&["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init"]);
+        (d, g)
+    }
+    #[test]
+    fn undo_puts_back_what_was_staged() {
+        let (d, g) = repo("undo-index", &["calc.py", "notes.md", "plan.md"]);
+        let w = |f: &str, t: &str| fs::write(d.join(f), t).unwrap();
+        // Before the prompt: notes.md staged as X and edited on to Y; plan.md staged as P and edited on to Q.
+        w("notes.md", "X\n");
+        g(&["add", "notes.md"]);
+        w("notes.md", "Y\n");
+        w("plan.md", "P\n");
+        g(&["add", "plan.md"]);
+        w("plan.md", "Q\n");
+        let before = index_tree(&d).unwrap();
+        // The agent edits; plan.md happens to end up as the staged P. Commit then stages calc.py and new.py.
+        w("notes.md", "Z\n");
+        w("plan.md", "P\n");
+        w("calc.py", "a + b\n");
+        w("new.py", "x\n");
+        g(&["add", "calc.py", "new.py"]);
+        w("scratch.py", "y\n"); // created by the agent, never staged
+        // Undo puts the files back…
+        w("notes.md", "Y\n");
+        w("plan.md", "Q\n");
+        w("calc.py", "v0\n");
+        fs::remove_file(d.join("new.py")).unwrap();
+        fs::remove_file(d.join("scratch.py")).unwrap();
+        restore_index(&d, &before, &["calc.py", "new.py", "notes.md", "plan.md", "scratch.py"].map(String::from));
+        // …and what was staged before the prompt, nothing of the agent's.
+        assert_eq!(g(&["show", ":notes.md"]), "X\n");
+        assert_eq!(g(&["show", ":plan.md"]), "P\n");
+        assert_eq!(g(&["status", "--porcelain"]), "MM notes.md\nMM plan.md\n");
+        let _ = fs::remove_dir_all(&d);
+    }
+    #[test]
+    fn undo_paths_are_literal_and_renames_split() {
+        let (d, g) = repo("undo-literal", &["a[1].txt", "a1.txt", "old.py"]);
+        let before = index_tree(&d).unwrap();
+        for f in ["a[1].txt", "a1.txt"] {
+            fs::write(d.join(f), "v1\n").unwrap();
+        }
+        g(&["mv", "old.py", "new.py"]);
+        g(&["add", "-A"]);
+        // a1.txt matches the pattern a[1].txt but isn't being undone; both sides of the rename are.
+        restore_index(&d, &before, &["a[1].txt", "old.py", "new.py"].map(String::from));
+        fs::write(d.join("a[1].txt"), "v0\n").unwrap();
+        fs::rename(d.join("new.py"), d.join("old.py")).unwrap();
+        assert_eq!(g(&["diff", "--cached", "--name-only"]), "a1.txt\n");
+        let _ = fs::remove_dir_all(&d);
+    }
     #[test]
     fn name_status() {
         let c = parse_name_status("A\0new.txt\0D\0gone.txt\0M\0a b.txt\0");

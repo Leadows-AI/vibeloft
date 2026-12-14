@@ -14,7 +14,6 @@ use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
     process::Stdio,
-    sync::Mutex,
     thread,
     time::{Duration, Instant},
 };
@@ -30,29 +29,14 @@ pub fn handle(ch: &str, a: &Args) -> Option<Res> {
     })
 }
 
-static CLAUDE_PATH: Mutex<Option<Option<PathBuf>>> = Mutex::new(None);
-
 /// Look for Claude Code again (e.g. right after the setup check installed it).
 pub fn reset_claude_path() {
-    *CLAUDE_PATH.lock().unwrap() = None;
+    crate::agents::reset_paths();
 }
 
-/// The installed Claude Code (the same one the Terminal tab runs). On Windows it
-/// may be `claude.cmd` (npm install); Rust's Command runs a .cmd path through cmd.exe.
+/// The installed Claude Code (the same one the Terminal tab runs).
 pub fn claude_executable() -> Result<PathBuf, String> {
-    let mut cached = CLAUDE_PATH.lock().unwrap();
-    let found = cached.get_or_insert_with(|| {
-        let names: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] };
-        let home = dirs::home_dir().unwrap_or_default();
-        let mut dirs = vec![home.join(".local").join("bin"), home.join(".claude").join("local")];
-        dirs.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
-        dirs.extend([PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")]);
-        let over = std::env::var_os("CLAUDE_CODE_PATH").map(PathBuf::from).filter(|p| p.exists());
-        over.or_else(|| {
-            dirs.iter().filter(|d| !d.as_os_str().is_empty()).flat_map(|d| names.iter().map(move |n| d.join(n))).find(|f| f.exists())
-        })
-    });
-    found.clone().ok_or_else(|| "Claude Code is not installed on this computer. Open Settings → Setup check to install it, then try again.".into())
+    crate::agents::executable(crate::agents::CLAUDE)
 }
 
 /// Claude's JSON answer (the last line of its output), or the error to show.

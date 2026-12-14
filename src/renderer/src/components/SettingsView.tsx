@@ -3,7 +3,7 @@ import { PrivacyPanel } from './PrivacyPanel'
 import { AppTools } from './AppTools'
 import { Icon, type IconName } from '../icons'
 import mark from '../assets/vibeloft-mark.svg'
-import type { ClaudeAccount, GoogleFontInfo, SetupStatus } from '../../../shared/types'
+import type { AgentStatus, ClaudeAccount, GoogleFontInfo, SetupStatus } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import { api, confirmed, Field } from '../ui'
 import { themeIconUrl } from '../fileIcons'
@@ -29,10 +29,11 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'about', label: 'About Leadows' }
 ]
 
-/** The tabs inside Setup: what's installed, Claude Code, GitHub. */
-type SetupTab = 'check' | 'claude' | 'github'
+/** The tabs inside Setup: what's installed, which coding agent, Claude Code, GitHub. */
+type SetupTab = 'check' | 'agent' | 'claude' | 'github'
 const SETUP_TABS: { id: SetupTab; label: string }[] = [
   { id: 'check', label: 'Setup check' },
+  { id: 'agent', label: 'Coding agent' },
   { id: 'claude', label: 'Claude Code' },
   { id: 'github', label: 'GitHub' }
 ]
@@ -111,8 +112,10 @@ export function SettingsView({ ctx }: { ctx: AppCtx }): ReactNode {
   const [gh, setGh] = useState<{ ok: boolean; message: string } | null>(null)
   const [acct, setAcct] = useState<ClaudeAccount | null>(null)
   const [setupSt, setSetup] = useState<SetupStatus | null>(null)
+  const [agents, setAgents] = useState<AgentStatus[]>([])
 
   useEffect(() => {
+    api.agentsStatus().then(setAgents, () => {})
     api.ghStatus().then(setGh)
     api.accountStatus().then(setAcct, () => {})
     api.setupStatus().then(setSetup, () => {})
@@ -297,6 +300,9 @@ export function SettingsView({ ctx }: { ctx: AppCtx }): ReactNode {
                 <p className="muted small">What Vibeloft needs on this computer. Install buttons run each tool’s official installer.</p>
                 <SetupCheck onChange={setSetup} />
               </section>
+            )}
+            {setupTab === 'agent' && (
+              <CodexCard codexModel={s.codexModel ?? ''} status={agents} save={save} />
             )}
             {setupTab === 'claude' && (
               <>
@@ -907,5 +913,37 @@ function FontField(props: {
         )}
       </div>
     </Field>
+  )
+}
+
+/** Settings › Setup › Codex: whether it's there, and the model its terminals use. */
+function CodexCard(props: { codexModel: string; status: AgentStatus[]; save: (patch: { codexModel?: string }) => Promise<void> }): ReactNode {
+  const codex = props.status.find((a) => a.id === 'codex')
+  const models = codex?.models ?? []
+  return (
+    <section className="card">
+      <h3>Codex</h3>
+      {codex?.installed === false ? (
+        <p className="muted small">
+          Not found on this computer. Install the Codex CLI and run <code>codex login</code>: a Claude Code / Codex switch then appears in each project’s Terminal tab,
+          so you can pick Codex for a conversation.
+        </p>
+      ) : (
+        <Field
+          label="Model"
+          hint="Used by the Codex terminals you start. Default uses the model in your Codex settings (~/.codex/config.toml). Pick Codex with the switch in a project’s Terminal tab; Claude Code stays the default everywhere."
+        >
+          <select className="input" value={props.codexModel} onChange={(e) => void props.save({ codexModel: e.target.value })}>
+            <option value="">Default (from Codex settings)</option>
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+            {props.codexModel && !models.some((m) => m.id === props.codexModel) && <option value={props.codexModel}>{props.codexModel}</option>}
+          </select>
+        </Field>
+      )}
+    </section>
   )
 }

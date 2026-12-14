@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod account;
+mod agents;
 mod app_shell;
 mod checkpoints;
 mod claude;
@@ -52,6 +53,7 @@ const HANDLERS: &[Handler] = &[
     github::handle,
     ghaccount::handle,
     hooks::handle,
+    agents::handle,
     claude::handle,
     claude_sessions::handle,
     claude_usage::handle,

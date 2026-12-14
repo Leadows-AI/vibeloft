@@ -6,11 +6,12 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useSyncExternalStore } from 'react'
-import type { CheckpointChange, TerminalInfo } from '../../shared/types'
+import type { AgentId, CheckpointChange, TerminalInfo } from '../../shared/types'
 import { setProjectWaiting, setWorkingProjects } from './attention'
 import { scanForUrls } from './previewUrls'
 import { clearNotices, clearTransient, noticeFromFailure, noticeFromHook, scanClaudeOutput, setClaudeStatus } from './claudeNotices'
 import { markDone } from './help/progress'
+import { AGENTS, agentName } from './agentStart'
 import { api } from './ui'
 
 // Each terminal's xterm instance lives here for the whole app session, so its
@@ -23,25 +24,29 @@ interface Session {
   fit: FitAddon
   el: HTMLDivElement
   opened: boolean
-  /** Claude Code finished or is waiting for you, and you haven't looked yet. */
+  /** The agent finished or is waiting for you, and you haven't looked yet. */
   waiting: boolean
   busy: boolean
   idleTimer: ReturnType<typeof setTimeout> | null
   search: SearchAddon
   /** What you've typed since the last Enter (to label checkpoints). */
   typed: string
-  /** The current Claude turn: started when you send a prompt. */
+  /** The agent's current turn: started when you send a prompt. */
   turn: { checkpoint: string | null; prompt: string; sawOutput: boolean; timer: ReturnType<typeof setTimeout> | null } | null
-  /** Files Claude changed in its last finished turn. */
+  /** Files the agent changed in its last finished turn. */
   lastTurn: TurnSummary | null
   /** When this terminal started (to find which conversation it writes to). */
   startedAt: number
   /** You renamed the tab yourself: don't replace it with the conversation's title. */
   userRenamed: boolean
-  /** Claude Code's hooks are reporting for this terminal: use them instead of guessing from silence. */
+  /** The agent reports events for this terminal (Claude Code's hooks): use them instead of guessing from silence. */
   hooked: boolean
-  /** Claude is working on a prompt right now (from the hooks: prompt sent until finished). */
+  /** The agent shows a question or an approval: Enter there would answer it, not send a prompt. */
+  blocked: boolean
+  /** The agent is working on a prompt right now (from its events: prompt sent until finished). */
   working: boolean
+  /** Keys typed while an undo checkpoint is being saved wait here, in order (agents without hooks). */
+  hold: Promise<void> | null
 }
 
 export interface TurnSummary {
@@ -54,8 +59,10 @@ export interface TurnSummary {
   dismissed: boolean
 }
 
-// A Claude tab stops counting as one once Claude Code has ended in it (the shell stays).
-const isClaude = (info: TerminalInfo): boolean => /^claude\b/.test(info.command ?? '') && !info.claudeEnded
+// An agent tab (Claude Code, Codex…) stops counting as one once the agent has ended in it (the shell stays).
+const isAgent = (info: TerminalInfo): boolean => !!info.agent && !info.claudeEnded
+// Claude Code only, for now: reading its screen for notices, and finding its conversation files.
+const isClaude = (info: TerminalInfo): boolean => info.agent === 'claude' && !info.claudeEnded
 
 /** Terminals currently on screen (two in split view; none when the Terminal tab isn't showing). */
 const visible = new Set<string>()
@@ -80,7 +87,7 @@ function refreshProjectWaiting(projectId: string): void {
   setProjectWaiting(projectId, [...sessions.values()].some((s) => s.info.projectId === projectId && s.waiting))
 }
 
-/** Claude Code went quiet (finished, or needs an answer) while you weren't looking. */
+/** The agent went quiet (finished, or needs an answer) while you weren't looking. */
 function raiseWaiting(s: Session): void {
   if (onScreen(s.info.id) || s.waiting) return
   s.waiting = true
@@ -90,7 +97,7 @@ function raiseWaiting(s: Session): void {
   try {
     const name = projectNames.get(s.info.projectId) ?? 'a project'
     const changed = s.lastTurn && !s.lastTurn.dismissed ? s.lastTurn.changes.length : 0
-    const n = new Notification(`Claude Code needs you — ${name}`, {
+    const n = new Notification(`${agentName(s.info.agent)} needs you — ${name}`, {
       body: `"${s.info.title}" finished or is waiting for your answer.${changed ? ` ${changed} file${changed === 1 ? '' : 's'} changed.` : ''}`,
       silent: false
     })
@@ -289,8 +296,17 @@ function makeSession(info: TerminalInfo): Session {
   })
 
   term.onData((d) => {
-    api.termWrite(info.id, d)
-    trackTyping(session, d)
+    // Agents without hooks (Codex): Enter on a prompt waits until the undo checkpoint
+    // is saved, so the agent can't change files first. Keys typed meanwhile follow in order.
+    const before = trackTyping(session, d)
+    if (before || session.hold) {
+      const prev = session.hold ?? Promise.resolve()
+      const next: Promise<void> = Promise.all([prev, before]).then(() => {
+        api.termWrite(info.id, d)
+        if (session.hold === next) session.hold = null
+      })
+      session.hold = next
+    } else api.termWrite(info.id, d)
   })
   term.onResize(({ cols, rows }) => api.termResize(info.id, cols, rows))
 
@@ -305,10 +321,10 @@ function makeSession(info: TerminalInfo): Session {
       term.clearSelection()
       return false
     }
-    // Shift+Enter: new line in Claude Code's prompt instead of sending it.
-    // (Sends the same sequence as Alt+Enter, which Claude Code reads as "newline".)
+    // Shift+Enter: new line in the agent's prompt instead of sending it. Claude Code
+    // reads Alt+Enter as "newline"; Codex reads Ctrl+J.
     if (key === 'enter' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      api.termWrite(info.id, '\x1b\r')
+      api.termWrite(info.id, session.info.agent === 'codex' ? '\n' : '\x1b\r')
       e.preventDefault()
       return false
     }
@@ -340,7 +356,7 @@ function makeSession(info: TerminalInfo): Session {
       void (async () => {
         const text = await api.clipboardText().catch(() => '')
         if (text) return term.paste(text)
-        // A screenshot: let Claude Code read it from the clipboard itself
+        // A screenshot: let the agent read it from the clipboard itself
         // (its image-paste key is Alt+V on Windows, Ctrl+V on macOS).
         if (await api.clipboardHasImage().catch(() => false)) api.termWrite(info.id, isMac ? '\x16' : '\x1bv')
       })()
@@ -351,8 +367,14 @@ function makeSession(info: TerminalInfo): Session {
 
   const el = document.createElement('div')
   el.className = 'xterm-host'
-  const session: Session = { info, term, fit, el, opened: false, waiting: false, busy: false, idleTimer: null, search, typed: '', turn: null, lastTurn: null, startedAt: Date.now(), userRenamed: false, hooked: false, working: false }
-  term.onBell(() => isClaude(info) && raiseWaiting(session))
+  const session: Session = { info, term, fit, el, opened: false, waiting: false, busy: false, idleTimer: null, search, typed: '', turn: null, lastTurn: null, startedAt: Date.now(), userRenamed: false, hooked: false, blocked: false, working: false, hold: null }
+  // Codex reports its own state in the terminal (OSC 7501): exact turns without hooks.
+  term.parser.registerOscHandler(7501, (data) => {
+    if (session.info.agent !== 'codex' || session.info.claudeEnded) return false
+    codexState(session, data)
+    return true
+  })
+  term.onBell(() => isAgent(session.info) && raiseWaiting(session))
   // Resumed a known conversation: show its title on the tab.
   if (info.sessionId) void nameFromSession(session, info.sessionId)
   return session
@@ -364,16 +386,16 @@ api.onTermData(({ id, data }) => {
   s.term.write(data)
   scanForUrls(s.info.projectId, data)
   if (isClaude(s.info)) scanClaudeOutput(id, data)
-  // With hooks, Claude Code says exactly when it finishes or needs you (see the
-  // hook handler below). Without them, fall back to watching for silence.
+  // With hooks, the agent says exactly when it finishes or needs you (see the
+  // event handler below). Without them, fall back to watching for silence.
   if (s.hooked) return
   if (s.turn) {
     s.turn.sawOutput = true
     if (s.turn.timer) clearTimeout(s.turn.timer)
     s.turn.timer = setTimeout(() => void finishTurn(s), TURN_IDLE_MS)
   }
-  // Claude Code animates while it works; ~3 s of silence means it's done or asking something.
-  if (isClaude(s.info) && !onScreen(id)) {
+  // Agents animate while they work; ~3 s of silence means it's done or asking something.
+  if (isAgent(s.info) && !onScreen(id)) {
     s.busy = true
     if (s.idleTimer) clearTimeout(s.idleTimer)
     s.idleTimer = setTimeout(() => {
@@ -419,20 +441,25 @@ function uniqueTitle(projectId: string, title: string): string {
 }
 
 export async function openTerminal(projectId: string, opts: { title?: string; command?: string } = {}): Promise<string> {
-  if (/^claude\b/.test(opts.command ?? '')) markDone('claudeStarted')
   if (opts.title) opts = { ...opts, title: uniqueTitle(projectId, opts.title) }
   const info = await api.termCreate(projectId, opts)
+  if (info.agent) markDone('claudeStarted')
   sessions.set(info.id, makeSession(info))
   active.set(projectId, info.id)
   notify()
   return info.id
 }
 
-export async function openClaudeTask(projectId: string, opts: { title: string; prompt: string; plan: boolean; addDirs?: string[] }): Promise<string> {
+/** Start the project's coding agent in a new terminal with a task as its first prompt. */
+/** Start `opts.agent` with a task. Only the Terminal tab's switch picks Codex; every other place starts Claude Code. */
+export async function openAgentTask(projectId: string, opts: { title: string; prompt: string; plan: boolean; addDirs?: string[]; agent: AgentId }): Promise<string> {
   markDone('claudeStarted')
   markDone('promptSent')
-  const info = await api.termClaudeTask(projectId, opts)
-  sessions.set(info.id, makeSession(info))
+  const info = await api.termAgentTask(projectId, opts)
+  const s = makeSession(info)
+  // Codex: the checkpoint was saved before it started (see terminals.rs); this is its first turn.
+  if (info.checkpoint) s.turn = { checkpoint: info.checkpoint, prompt: opts.title, sawOutput: false, timer: null }
+  sessions.set(info.id, s)
   active.set(projectId, info.id)
   notify()
   return info.id
@@ -562,27 +589,50 @@ export function runningCount(projectId: string): number {
   return [...sessions.values()].filter((s) => s.info.projectId === projectId && !s.info.exited).length
 }
 
-// ---------- Claude turns: checkpoint before, summary after ----------
+// ---------- agent turns: checkpoint before, summary after ----------
 
-/** Claude Code animates while it works; this much silence means the turn is over (or it's asking you). */
+/** Agents animate while they work; this much silence means the turn is over (or it's asking you). */
 const TURN_IDLE_MS = 3500
 
-function trackTyping(s: Session, d: string): void {
-  if (!isClaude(s.info)) return
+/** Follows what you type into an agent; a prompt sent starts a turn. Returns the checkpoint to wait for before sending Enter. */
+function trackTyping(s: Session, d: string): Promise<void> | null {
+  if (!isAgent(s.info)) return null
   if (d === '\r') {
     const prompt = s.typed.trim()
     s.typed = ''
     // Enter on its own (answering a menu, approving a tool) continues the current turn.
-    if (prompt.length >= 2 && !s.hooked) void startTurn(s, prompt)
-    return
+    // Codex reports turns but has no "before the prompt" hook: its checkpoint is saved here too.
+    // /quit and /exit end the agent: not a turn (it would replace the last turn's "changed N files").
+    // Answering the agent's question, or typing while it works, is part of the current turn: its checkpoint stays.
+    if (prompt.length >= 2 && !/^\/(quit|exit)$/.test(prompt) && !s.blocked && !s.working && (!s.hooked || !AGENTS[s.info.agent ?? 'claude'].hooks)) {
+      const saving = startTurn(s, prompt)
+      // Claude Code's hooks save the checkpoint first themselves; for others Enter waits here until it's
+      // saved, so the snapshot can't include the agent's edits. Keys typed meanwhile follow in order.
+      // ponytail: a very slow repository delays Enter by as long as the save takes; show "Saving undo point…" if that bites.
+      if (!AGENTS[s.info.agent ?? 'claude'].hooks) return saving
+    }
+    return null
   }
   if (d === '\x7f' || d === '\b') s.typed = s.typed.slice(0, -1)
   else if (d === '\x03' || d === '\x1b') {
     s.typed = ''
-    // Esc or Ctrl+C while Claude works interrupts it.
+    // Esc or Ctrl+C while the agent works interrupts it.
     if (s.working) interrupted(s)
   }
   else if (!d.startsWith('\x1b') || d.startsWith('\x1b[200~')) s.typed = (s.typed + d.replace(/\x1b\[20[01]~/g, '')).slice(-2000)
+  return null
+}
+
+/** The agent ended in this tab (Claude Code: its SessionEnd hook; Codex: its "state=clear" report). The shell stays. */
+function agentEnded(s: Session): void {
+  if (s.info.claudeEnded) return
+  setWorking(s, false)
+  if (s.turn) {
+    s.turn.sawOutput = true
+    void finishTurn(s)
+  }
+  s.info = { ...s.info, claudeEnded: true, sessionId: undefined, conversation: undefined }
+  notify()
 }
 
 async function startTurn(s: Session, prompt: string): Promise<void> {
@@ -593,8 +643,10 @@ async function startTurn(s: Session, prompt: string): Promise<void> {
   try {
     const cp = await api.checkpointCreate(s.info.projectId, `Before: ${prompt.replace(/\s+/g, ' ').slice(0, 120)}`)
     turn.checkpoint = cp?.id ?? null
-  } catch {
+  } catch (e) {
     turn.checkpoint = null
+    // The prompt still goes ahead (a broken repository shouldn't block the agent), but no Undo is offered for it.
+    window.dispatchEvent(new CustomEvent('vibeloft:terminal-error', { detail: `Couldn't save an undo point for this prompt, so it can't be undone: ${String((e as Error)?.message ?? e)}` }))
   }
   emitCheckpoints(s.info.projectId)
 }
@@ -607,7 +659,7 @@ async function finishTurn(s: Session): Promise<void> {
   if (!s.hooked) void detectSession(s)
   if (!turn.checkpoint) return
   const changes = await api.checkpointChanges(s.info.projectId, turn.checkpoint).catch(() => [] as CheckpointChange[])
-  // Claude already committed its work (e.g. "commit and push"): nothing left to review.
+  // The agent already committed its work (e.g. "commit and push"): nothing left to review.
   // Every repository counts: one project folder can hold several apps.
   const committed = changes.length > 0 && (await api.gitRepos(s.info.projectId).then((g) => g.repos.every((r) => r.changes === 0), () => false))
   s.lastTurn = {
@@ -626,7 +678,7 @@ export function lastTurn(id: string | null): TurnSummary | null {
   return id ? (sessions.get(id)?.lastTurn ?? null) : null
 }
 
-/** Hide every "Claude changed N files" bar in a project (e.g. once the changes are committed). */
+/** Hide every "<agent> changed N files" bar in a project (e.g. once the changes are committed). */
 export function dismissProjectTurns(projectId: string): void {
   let changed = false
   for (const s of sessions.values()) {
@@ -655,27 +707,52 @@ export function onCheckpointsChanged(fn: (projectId: string) => void): () => voi
   return () => checkpointListeners.delete(fn)
 }
 
-// ---------- sending text to Claude ----------
+// ---------- sending text to the agent ----------
 
-export function isClaudeTerminal(id: string | null): boolean {
+/** An agent that has shown it's running (its first hook or state report) and isn't asking
+ *  something: until then a typed prompt could land in the shell, or answer a dialog. */
+export function isAgentTerminal(id: string | null): boolean {
   const s = id ? sessions.get(id) : null
-  return !!s && isClaude(s.info) && !s.info.exited
+  return !!s && isAgent(s.info) && !s.info.exited && s.hooked && !s.blocked
 }
 
-/** The Claude Code terminal to talk to: the given one if it's Claude, else the newest running one. */
-export function claudeTerminalFor(projectId: string, preferred: string | null): string | null {
-  if (isClaudeTerminal(preferred)) return preferred
-  const list = [...sessions.values()].filter((x) => x.info.projectId === projectId && isClaude(x.info) && !x.info.exited)
+/** The terminal running `agent` to talk to: the given one if it runs that agent, else the newest one that does. */
+export function agentTerminalFor(projectId: string, preferred: string | null, agent: AgentId): string | null {
+  if (isAgentTerminal(preferred) && sessions.get(preferred!)?.info.agent === agent) return preferred
+  const list = [...sessions.values()].filter((x) => x.info.projectId === projectId && x.info.agent === agent && isAgentTerminal(x.info.id))
   return list.length ? list[list.length - 1].info.id : null
 }
 
-/** Type a prompt into a running Claude Code session and send it. */
-export function sendToTerminal(id: string, text: string, submit = true): void {
+/** The agent still runs in the tab's foreground. A Codex killed outright reports nothing:
+ *  the bare shell in the foreground is how that shows, and the tab becomes a plain shell. */
+async function stillRunning(s: Session): Promise<boolean> {
+  const running = await api.termAgentRunning(s.info.id).catch(() => null)
+  if (running === false && isAgent(s.info)) agentEnded(s)
+  return !!running && !s.info.exited
+}
+
+/** Type a prompt into a running agent session and send it. False when nothing was typed (no agent running). */
+export async function sendToTerminal(id: string, text: string): Promise<boolean> {
   const s = sessions.get(id)
-  if (!s) return
+  if (!s || !(await stillRunning(s))) return false
   s.term.paste(text)
-  if (submit) setTimeout(() => s.term.input('\r'), 150)
   s.term.focus()
+  await new Promise((r) => setTimeout(r, 150))
+  // Look again right before Enter: the agent may have quit or started asking something meanwhile.
+  // Then the text stays typed but unsent.
+  if (!s.blocked && (await stillRunning(s))) s.term.input('\r')
+  return true
+}
+
+/** Send a prompt to the project's agent (the preferred tab, else the newest ready one of the picked agent), or start a
+ *  task tab for it: there the prompt goes in as an argument, so it can't land in a shell or a dialog. */
+export async function promptAgent(projectId: string, preferred: string | null, text: string, title: string, agent: AgentId): Promise<{ id: string; existing: boolean }> {
+  const tried = new Set<string>()
+  for (let id = agentTerminalFor(projectId, preferred, agent); id && !tried.has(id); id = agentTerminalFor(projectId, null, agent)) {
+    tried.add(id)
+    if (await sendToTerminal(id, text)) return { id, existing: true }
+  }
+  return { id: await openAgentTask(projectId, { title: title.slice(0, 40), prompt: text, plan: false, agent }), existing: false }
 }
 
 /** Insert text (e.g. dropped file paths) without sending. */
@@ -759,9 +836,8 @@ export function openSessionIds(projectId: string): Set<string> {
   return new Set([...sessions.values()].filter((s) => s.info.projectId === projectId && !s.info.exited && s.info.sessionId).map((s) => s.info.sessionId!))
 }
 
-// ---------- Claude Code hooks: exact "prompt sent", "needs you" and "finished" ----------
-
-const NEEDS_YOU = new Set(['permission_prompt', 'idle_prompt', 'elicitation_dialog', 'agent_needs_input'])
+// ---------- agent events: exact "prompt sent", "needs you" and "finished" ----------
+// Each agent's own events (Claude Code's hooks) arrive as the same kinds (see hooks.rs).
 
 api.onTermHook((e) => {
   const s = sessions.get(e.terminalId)
@@ -769,12 +845,13 @@ api.onTermHook((e) => {
   s.hooked = true
   if (s.idleTimer) clearTimeout(s.idleTimer)
   if (s.turn?.timer) clearTimeout(s.turn.timer)
-  switch (e.event) {
-    case 'SessionStart':
+  s.blocked = e.kind === 'needsYou' && (e.notificationType === 'permission_prompt' || e.notificationType === 'elicitation_dialog')
+  switch (e.kind) {
+    case 'sessionStart':
       if (e.sessionId) void nameFromSession(s, e.sessionId)
       break
-    case 'UserPromptSubmit':
-      // The checkpoint was saved before Claude started (see main/hooks.ts).
+    case 'promptSent':
+      // The checkpoint was saved before the agent started (see hooks.rs).
       markDone('promptSent')
       s.typed = ''
       s.turn = { checkpoint: e.checkpoint ?? null, prompt: e.prompt ?? '', sawOutput: true, timer: null }
@@ -783,28 +860,24 @@ api.onTermHook((e) => {
       clearWaiting(s)
       emitCheckpoints(s.info.projectId)
       break
-    case 'PreToolUse':
-      // Claude carried on by itself (no prompt from you) and is about to change
-      // files; the undo checkpoint was saved first (see main/hooks.ts).
-      s.turn = { checkpoint: e.checkpoint ?? null, prompt: 'Claude carried on by itself', sawOutput: true, timer: null }
+    case 'aboutToEdit':
+      // The agent carried on by itself (no prompt from you) and is about to change
+      // files; the undo checkpoint was saved first (see hooks.rs).
+      s.turn = { checkpoint: e.checkpoint ?? null, prompt: `${agentName(s.info.agent)} carried on by itself`, sawOutput: true, timer: null }
       setWorking(s, true)
       emitCheckpoints(s.info.projectId)
       break
-    case 'SessionEnd':
-      if (e.reason === 'clear') break // /clear: a new conversation starts right away
-      setWorking(s, false)
-      if (s.turn) {
-        s.turn.sawOutput = true
-        void finishTurn(s)
-      }
-      s.info = { ...s.info, claudeEnded: true, sessionId: undefined, conversation: undefined }
-      notify()
+    case 'cleared':
+      break // /clear: a new conversation starts right away
+    case 'ended':
+      agentEnded(s)
       break
-    case 'Notification':
+    case 'needsYou':
+    case 'notice':
       noticeFromHook(s.info.id, e.notificationType, e.message)
-      if (!e.notificationType || NEEDS_YOU.has(e.notificationType)) raiseWaiting(s)
+      if (e.kind === 'needsYou') raiseWaiting(s)
       break
-    case 'StopFailure':
+    case 'failed':
       setWorking(s, false)
       noticeFromFailure(s.info.id, e.error, e.errorDetails)
       if (s.turn) {
@@ -812,16 +885,40 @@ api.onTermHook((e) => {
         void finishTurn(s).then(() => raiseWaiting(s))
       } else raiseWaiting(s)
       break
-    case 'Stop':
-      setWorking(s, false)
-      if (s.turn) {
-        s.turn.sawOutput = true
-        void finishTurn(s).then(() => raiseWaiting(s))
-      } else raiseWaiting(s)
+    case 'finished':
+      turnEnded(s)
       if (e.sessionId) void nameFromSession(s, e.sessionId)
       break
   }
 })
+
+function turnEnded(s: Session): void {
+  setWorking(s, false)
+  if (s.turn) {
+    s.turn.sawOutput = true
+    void finishTurn(s).then(() => raiseWaiting(s))
+  } else raiseWaiting(s)
+}
+
+/** Codex's state reports ("state=working:app=codex", "state=blocked:…:kind=permission", "state=clear"…). */
+function codexState(s: Session, data: string): void {
+  const state = /^state=(\w+)/.exec(data)?.[1]
+  if (!state) return
+  s.hooked = true // exact from here on: no guessing from silence
+  if (s.idleTimer) clearTimeout(s.idleTimer)
+  if (s.turn?.timer) clearTimeout(s.turn.timer)
+  s.blocked = state === 'blocked'
+  if (state === 'working') {
+    // The undo checkpoint was saved when you pressed Enter (trackTyping).
+    setWorking(s, true)
+    clearWaiting(s)
+  } else if (state === 'done') turnEnded(s)
+  else if (state === 'blocked') raiseWaiting(s) // a question or an approval
+  // Straight back to idle (e.g. an API error) without "done": the turn is over all the same.
+  else if (state === 'idle' && s.working) turnEnded(s)
+  // ponytail: a Codex killed outright sends nothing, so its tab stays an agent tab until closed.
+  else if (data === 'state=clear') agentEnded(s) // a bare "clear": Codex exited
+}
 
 function setWorking(s: Session, on: boolean): void {
   if (s.working === on) return
@@ -829,7 +926,7 @@ function setWorking(s: Session, on: boolean): void {
   notify()
 }
 
-/** Claude was interrupted (Esc): it doesn't report "finished" then, so wrap up the turn here. */
+/** The agent was interrupted (Esc): it doesn't report "finished" then, so wrap up the turn here. */
 function interrupted(s: Session): void {
   setWorking(s, false)
   if (s.turn) {
@@ -838,13 +935,13 @@ function interrupted(s: Session): void {
   }
 }
 
-/** Whether Claude Code is working on a prompt in this terminal. */
+/** Whether the agent is working on a prompt in this terminal. */
 export function isWorking(id: string | null): boolean {
   return !!id && !!sessions.get(id)?.working
 }
 
-/** Stop Claude's current reply, like pressing Esc in Claude Code. The conversation stays. */
-export function stopClaude(id: string): void {
+/** Stop the agent's current reply, like pressing Esc in it. The conversation stays. */
+export function stopAgent(id: string): void {
   const s = sessions.get(id)
   if (!s || s.info.exited) return
   api.termWrite(id, '\x1b')

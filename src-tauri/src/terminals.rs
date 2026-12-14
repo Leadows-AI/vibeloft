@@ -2,7 +2,8 @@
 // pseudo-terminal on macOS) in each project's folder. They keep running while
 // you switch views; the UI re-attaches using the recent output kept here.
 use crate::{
-    hooks, store,
+    agents::{self, CLAUDE, CODEX},
+    checkpoints, hooks, store,
     util::{self, Args, Res},
 };
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
@@ -24,7 +25,7 @@ use std::{
 pub fn handle(ch: &str, a: &Args) -> Option<Res> {
     Some(match ch {
         "term:create" => create(&a.s(0), a.v(1)),
-        "term:claudeTask" => start_claude_task(&a.s(0), a.v(1)),
+        "term:agentTask" => start_agent_task(&a.s(0), a.v(1)),
         "term:scripts" => Ok(project_scripts(&a.s(0))),
         "term:list" => Ok(list(&a.s(0))),
         "term:backlog" => Ok(json!(backlog(&a.s(0)))),
@@ -33,6 +34,7 @@ pub fn handle(ch: &str, a: &Args) -> Option<Res> {
         "term:rename" => Ok(rename(&a.s(0), &a.s(1))),
         "term:setSession" => Ok(set_session(&a.s(0), &a.s(1), &a.s(2))),
         "term:kill" => Ok(kill(&a.s(0))),
+        "term:agentRunning" => Ok(json!(agent_running(&a.s(0)))),
         "term:closeProject" => Ok(close_project(&a.s(0))),
         "claude:forgetOpen" => Ok(forget_open(&a.s(0))),
         _ => return None,
@@ -48,6 +50,8 @@ struct Term {
     master: Option<Box<dyn MasterPty + Send>>,
     killer: Box<dyn ChildKiller + Send + Sync>,
     backlog: String,
+    /// The shell's process id: while it is the foreground process, no agent is running.
+    shell_pid: Option<u32>,
 }
 
 static TERMS: LazyLock<Mutex<HashMap<String, Term>>> = LazyLock::new(Default::default);
@@ -70,10 +74,6 @@ pub fn is_session_id(s: &str) -> bool {
     (8..=80).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-fn is_claude(cmd: &str) -> bool {
-    cmd.strip_prefix("claude").is_some_and(|r| r.is_empty() || r.starts_with(char::is_whitespace))
-}
-
 /// Single quotes for the terminal's shell (PowerShell on Windows, sh elsewhere).
 fn quote(s: &str) -> String {
     if cfg!(windows) {
@@ -83,13 +83,37 @@ fn quote(s: &str) -> String {
     }
 }
 
-/// Claude Code started from Vibeloft uses the model chosen in Settings, unless the command names one.
-fn with_model(cmd: &str, model: &str) -> String {
+/// Run the Codex Settings found (CODEX_PATH, ~/.local/bin…), not whichever one the shell's
+/// PATH happens to hold. Not found: the bare name, so the shell explains. (Claude Code keeps
+/// the shell's PATH, as before.)
+fn with_executable(cmd: &str) -> String {
+    match agents::agent_of(cmd).filter(|a| *a == CODEX).map(agents::executable) {
+        Some(Ok(exe)) => run_at(&exe.to_string_lossy(), &cmd[cmd.find(' ').unwrap_or(cmd.len())..]),
+        _ => cmd.into(),
+    }
+}
+
+fn run_at(exe: &str, args: &str) -> String {
+    // PowerShell runs a quoted path only with the call operator.
+    format!("{}{}{args}", if cfg!(windows) { "& " } else { "" }, quote(exe))
+}
+
+/// An agent started from Vibeloft uses the model chosen in Settings (Claude
+/// Code: Claude model; Codex: Codex model), unless the command names one.
+fn with_model(cmd: &str, settings: &Value) -> String {
+    let (flag, model) = match agents::agent_of(cmd) {
+        Some(CLAUDE) => ("--model", settings["model"].as_str().unwrap_or_default()),
+        Some(CODEX) => ("-m", settings["codexModel"].as_str().unwrap_or_default()),
+        _ => return cmd.into(),
+    };
     let safe = !model.is_empty() && model.chars().all(|c| c.is_ascii_alphanumeric() || "_.[]-".contains(c));
-    if !is_claude(cmd) || cmd.contains(" --model") || !safe {
+    if cmd.contains(" --model") || cmd.contains(" -m ") || !safe {
         return cmd.into();
     }
-    format!("claude --model {model}{}", &cmd[6..])
+    // After the program, or after Codex's "resume" (its options come after the subcommand).
+    let at = cmd.find(' ').unwrap_or(cmd.len());
+    let at = if cmd[at..].starts_with(" resume") { at + " resume".len() } else { at };
+    format!("{} {flag} {model}{}", &cmd[..at], &cmd[at..])
 }
 
 /// Decode what's complete; keep a character split across two reads for the next one.
@@ -120,14 +144,21 @@ pub fn create(project_id: &str, opts: Value) -> Res {
     if !db["projects"].as_array().is_some_and(|ps| ps.iter().any(|p| p["id"] == project_id)) {
         return Err("Project not found".into());
     }
-    let cwd = store::project_path(project_id).ok().or_else(dirs::home_dir).unwrap_or_default();
-
     let id = util::uid();
     let original = opts["command"].as_str().filter(|c| !c.is_empty());
+    let cwd = match store::project_path(project_id) {
+        Ok(p) => p,
+        // An agent works on the project's files: never let it loose in another folder.
+        Err(_) if original.and_then(agents::agent_of).is_some() => {
+            return Err("This project's folder wasn't found. It may have been moved or deleted: set it again under Edit project.".into())
+        }
+        Err(_) => dirs::home_dir().unwrap_or_default(),
+    };
     // Claude Code reports "prompt sent", "needs you" and "finished" back through hooks
     // in a per-terminal settings file (see hooks.rs).
     let mut command = original.map(str::to_owned);
-    if let Some(c) = original.filter(|c| is_claude(c)) {
+    let agent = original.and_then(agents::agent_of);
+    if let Some(c) = original.filter(|_| agent == Some(CLAUDE)) {
         // Linked projects' folders go in the same settings file rather than as
         // --add-dir: with --add-dir, Claude Code asks about each folder at the
         // start of every session with "No, exit" as the default answer, so
@@ -160,21 +191,21 @@ pub fn create(project_id: &str, opts: Value) -> Res {
     let title = opts["title"].as_str().filter(|t| !t.is_empty()).map(str::to_owned).unwrap_or_else(|| {
         original.and_then(|c| c.split(' ').next()).unwrap_or("Shell").to_owned()
     });
-    let mut info = json!({ "id": id, "projectId": project_id, "title": title, "command": original, "exited": false });
+    let mut info = json!({ "id": id, "projectId": project_id, "title": title, "command": original, "exited": false, "agent": agent });
     if let Some(m) = original.and_then(|c| RESUME.captures(c)) {
         info["sessionId"] = json!(m[1]);
     }
 
     // Type the command into the shell, so you stay in the shell when it ends.
     if let Some(c) = &command {
-        let model = db["settings"]["model"].as_str().unwrap_or_default();
-        let _ = writer.write_all(format!("{}\r", with_model(c, model)).as_bytes());
+        let _ = writer.write_all(format!("{}\r", with_executable(&with_model(c, &db["settings"]))).as_bytes());
     }
 
     let killer = child.clone_killer();
+    let shell_pid = child.process_id();
     TERMS.lock().unwrap().insert(
         id.clone(),
-        Term { info: info.clone(), writer, master: Some(pair.master), killer, backlog: String::new() },
+        Term { info: info.clone(), writer, master: Some(pair.master), killer, backlog: String::new(), shell_pid },
     );
 
     let rid = id.clone();
@@ -230,6 +261,20 @@ pub fn write(id: &str, data: &str) -> Value {
         }
     }
     Value::Null
+}
+
+/// Whether a program runs in the terminal's foreground rather than the bare shell: checked
+/// right before a prompt is typed, so a Codex killed outright (it reports nothing) can't
+/// leave a prompt to land in the shell.
+pub fn agent_running(id: &str) -> bool {
+    let terms = TERMS.lock().unwrap();
+    let Some(t) = terms.get(id) else { return false };
+    #[cfg(unix)]
+    if let (Some(m), Some(pid)) = (&t.master, t.shell_pid) {
+        return m.process_group_leader().is_some_and(|g| g as u32 != pid);
+    }
+    // ponytail: Windows has no foreground process group; the agent's own reports decide there.
+    t.info["exited"] == false
 }
 
 pub fn resize(id: &str, cols: u16, rows: u16) -> Value {
@@ -434,9 +479,9 @@ pub fn add_dir_args(dirs: &[String]) -> String {
     dirs.iter().filter(|d| !d.is_empty() && Path::new(d).exists()).map(|d| format!(" --add-dir {}", quote(d))).collect()
 }
 
-/// Start Claude Code in a new terminal with a task as its first prompt.
+/// Start the project's coding agent in a new terminal with a task as its first prompt.
 /// The task goes through a temp file so multi-line text survives the shell.
-pub fn start_claude_task(project_id: &str, opts: Value) -> Res {
+pub fn start_agent_task(project_id: &str, opts: Value) -> Res {
     let file = std::env::temp_dir().join(format!("vibe-task-{}.md", util::uid()));
     let mut prompt = opts["prompt"].as_str().unwrap_or_default().to_owned();
     // Windows PowerShell 5.1 drops embedded double quotes when calling programs.
@@ -446,25 +491,75 @@ pub fn start_claude_task(project_id: &str, opts: Value) -> Res {
     fs::write(&file, prompt).map_err(|e| e.to_string())?;
     let add: Vec<String> =
         opts["addDirs"].as_array().map_or(vec![], |a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect());
-    let plan = if opts["plan"].as_bool().unwrap_or(false) { " --permission-mode plan" } else { "" };
-    let mode = format!("{plan}{}", add_dir_args(&add));
-    let path = file.to_string_lossy().into_owned();
-    let command = if cfg!(windows) {
-        format!("claude{mode} (Get-Content -Raw -Encoding UTF8 {})", quote(&path))
+    // The agent picked in the project's Terminal tab; Claude Code unless it says otherwise.
+    let agent = agents::agent_of(opts["agent"].as_str().unwrap_or_default()).unwrap_or(CLAUDE);
+    // Codex: no --add-dir. It reads linked projects anyway, and its --add-dir (write access)
+    // stops Codex from starting at all when its sandbox is read-only.
+    let dirs = if agent == CODEX { String::new() } else { add_dir_args(&add) };
+    let command = task_command(agent, opts["plan"].as_bool().unwrap_or(false), &dirs, &file.to_string_lossy());
+    // Claude Code's hooks save the undo checkpoint before it reads the prompt; Codex has
+    // none, so save it now, before Codex starts (the Terminal tab picks it up as the turn's).
+    let checkpoint = if agent == CODEX {
+        checkpoints::create_checkpoint(project_id, &format!("Before: {}", opts["title"].as_str().unwrap_or("a task"))).ok().and_then(|c| c["id"].as_str().map(str::to_owned))
     } else {
-        format!("claude{mode} \"$(cat {})\"", quote(&path))
+        None
     };
     // The shell reads the file as soon as the command starts.
     thread::spawn(move || {
         thread::sleep(Duration::from_secs(60));
         let _ = fs::remove_file(file);
     });
-    create(project_id, json!({ "title": opts["title"], "command": command }))
+    // Callers name the tab after Claude Code; a Codex task's tab says Codex.
+    let title = opts["title"].as_str().map(|t| if agent == CODEX { t.replacen("Claude Code", "Codex", 1) } else { t.to_owned() });
+    let mut info = create(project_id, json!({ "title": title, "command": command }))?;
+    if let Some(cp) = checkpoint {
+        info["checkpoint"] = json!(cp);
+    }
+    Ok(info)
+}
+
+/// The command that starts `agent` with the task in `file` as its first prompt.
+/// Plan only: Claude Code's plan mode; Codex reads but can't change anything.
+fn task_command(agent: &str, plan: bool, dirs: &str, file: &str) -> String {
+    let plan = match (plan, agent) {
+        (false, _) => "",
+        // -a never: Codex can't ask to run something outside the sandbox (which could write).
+        (true, CODEX) => " -s read-only -a never",
+        (true, _) => " --permission-mode plan",
+    };
+    // Codex: `--` so a prompt starting with "-" (a Markdown bullet) isn't read as an option.
+    let end = if agent == CODEX { " --" } else { "" };
+    if cfg!(windows) {
+        format!("{agent}{plan}{dirs}{end} (Get-Content -Raw -Encoding UTF8 {})", quote(file))
+    } else {
+        format!("{agent}{plan}{dirs}{end} \"$(cat {})\"", quote(file))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// agent_running's premise: while a program runs in the shell, the foreground
+    /// process group isn't the shell's; once it ends, it is again.
+    #[cfg(unix)]
+    #[test]
+    fn foreground_is_the_shell_only_between_programs() {
+        let pair = native_pty_system().openpty(PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 }).unwrap();
+        let mut cmd = CommandBuilder::new("/bin/sh");
+        cmd.arg("-i");
+        let mut child = pair.slave.spawn_command(cmd).unwrap();
+        let pid = child.process_id().unwrap() as i32;
+        let mut w = pair.master.take_writer().unwrap();
+        let mut r = pair.master.try_clone_reader().unwrap();
+        thread::spawn(move || while let Ok(1..) = r.read(&mut [0u8; 4096]) {}); // keep the pty drained
+        let fg = || pair.master.process_group_leader();
+        let wait = |want: bool| (0..50).any(|_| { thread::sleep(std::time::Duration::from_millis(100)); (fg() != Some(pid)) == want });
+        assert!(wait(false), "the idle shell is in the foreground");
+        w.write_all(b"sleep 1\n").unwrap();
+        assert!(wait(true), "a running program is in the foreground");
+        assert!(wait(false), "the shell is back when it ends");
+        let _ = child.kill();
+    }
     #[test]
     fn utf8_split_across_reads() {
         let bytes = "é✓".as_bytes(); // 2 + 3 bytes
@@ -476,12 +571,28 @@ mod tests {
         assert!(p.is_empty());
     }
     #[test]
-    fn model_added_only_to_plain_claude() {
-        assert_eq!(with_model("claude", "claude-opus-5-5"), "claude --model claude-opus-5-5");
-        assert_eq!(with_model("claude --resume x", "m"), "claude --model m --resume x");
-        assert_eq!(with_model("claude --model a", "m"), "claude --model a");
-        assert_eq!(with_model("claudex", "m"), "claudex");
-        assert_eq!(with_model("claude", "m; rm -rf /"), "claude");
+    fn model_added_only_to_plain_agents() {
+        let s = |m: &str| json!({ "model": m, "codexModel": "gpt-x" });
+        assert_eq!(with_model("claude", &s("claude-opus-5-5")), "claude --model claude-opus-5-5");
+        assert_eq!(with_model("claude --resume x", &s("m")), "claude --model m --resume x");
+        assert_eq!(with_model("claude --model a", &s("m")), "claude --model a");
+        assert_eq!(with_model("claudex", &s("m")), "claudex");
+        assert_eq!(with_model("claude", &s("m; rm -rf /")), "claude");
+        assert_eq!(with_model("codex", &s("m")), "codex -m gpt-x");
+        assert_eq!(with_model("codex resume --last", &s("m")), "codex resume -m gpt-x --last");
+        assert_eq!(with_model("codex -m other", &s("m")), "codex -m other");
+        assert_eq!(with_model("codex", &json!({ "model": "m" })), "codex");
+        assert_eq!(with_model("npm run dev", &s("m")), "npm run dev");
+    }
+    #[test]
+    fn task_commands_per_agent() {
+        if cfg!(windows) {
+            return;
+        }
+        assert_eq!(task_command(CLAUDE, true, "", "/t/f.md"), "claude --permission-mode plan \"$(cat '/t/f.md')\"");
+        assert_eq!(task_command(CODEX, true, "", "/t/f.md"), "codex -s read-only -a never -- \"$(cat '/t/f.md')\"");
+        assert_eq!(task_command(CODEX, false, "", "/t/f.md"), "codex -- \"$(cat '/t/f.md')\"");
+        assert_eq!(run_at("/Users/a b/.local/bin/codex", " resume --last"), "'/Users/a b/.local/bin/codex' resume --last");
     }
     #[test]
     fn add_dirs_round_trip() {
