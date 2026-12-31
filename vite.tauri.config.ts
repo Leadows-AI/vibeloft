@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 
 // Chizmo's format guide as a plain file next to its page, for the links in its AI panel.
 const guide = async (): Promise<string> =>
-  (await runnerImport<typeof import('./src/renderer/chizmo/src/guide')>('/chizmo/src/guide.ts')).module.instructions()
+  (await runnerImport<typeof import('./src/renderer/chizmo/src/guide')>(resolve('src/renderer/chizmo/src/guide.ts'))).module.instructions()
 const chizmoGuide: Plugin = {
   name: 'chizmo-guide',
   configureServer(server) {
