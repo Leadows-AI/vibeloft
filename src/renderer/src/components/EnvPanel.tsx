@@ -133,9 +133,9 @@ export function EnvPanel({ ctx, projectId }: { ctx: AppCtx; projectId: string })
               </div>
             )}
             {!f.isExample && !f.tracked && f.gitIgnored === false && (
-              <div className="notice warn row between">
-                <span>This file is not in .gitignore, so it could be committed and pushed to GitHub.</span>
-                <button className="btn small-btn" onClick={() => addToGitignore(f.rel)}>
+              <div className="notice bad row between">
+                <span>This file is not in .gitignore, so it could be committed and pushed to GitHub. Vibeloft's Commit buttons leave it out, but other tools won't.</span>
+                <button className="btn small-btn primary" onClick={() => addToGitignore(f.rel)}>
                   Add to .gitignore
                 </button>
               </div>

@@ -222,7 +222,10 @@ export function GitPanel(props: { ctx: AppCtx; projectId: string; goTab: (t: Pro
     if (!message.trim()) return setNotice({ tone: 'warn', text: 'Write a commit message first (or let Claude write one).' })
     if (staged.length === 0) {
       if (changes.length === 0) return
-      if (!(await confirmed(`Nothing is staged. Stage all ${changes.length} changed file${changes.length === 1 ? '' : 's'} and commit them?`))) return
+      const plain = changes.filter((f) => !f.secret).length
+      if (plain === 0) return setNotice({ tone: 'warn', text: 'Only secret files changed. Stage one yourself if it really belongs in git.' })
+      const left = changes.length - plain
+      if (!(await confirmed(`Nothing is staged. Stage all ${plain} changed file${plain === 1 ? '' : 's'} and commit them?${left ? ` ${left} secret file${left === 1 ? ' stays' : 's stay'} out.` : ''}`))) return
       if (!(await act('stage', () => api.gitStageAll(projectId)))) return
     }
     const ok = await act('commit', () => api.gitCommit(projectId, message.trim()), 'Committed.')
@@ -234,15 +237,11 @@ export function GitPanel(props: { ctx: AppCtx; projectId: string; goTab: (t: Pro
   }
 
   async function writeMessage(): Promise<void> {
-    if (staged.length === 0 && changes.length > 0) {
-      if (!(await confirmed('Claude describes staged changes. Stage all changes now?'))) return
-      await api.gitStageAll(projectId)
-      await refresh()
-    }
     setBusy('message')
     setNotice(null)
     try {
-      setMessage(await api.gitCommitMessage(projectId))
+      // Nothing staged: describe every change (secrets left out) without staging anything.
+      setMessage(await api.gitCommitMessage(projectId, staged.length === 0))
     } catch (e) {
       setNotice({ tone: 'bad', text: errText(e) })
     } finally {
@@ -378,6 +377,11 @@ Vibeloft switches to ${mi.defaultBranch}, brings it up to date, and merges your 
     return (
       <div key={`${isStaged}-${f.path}`} className={`git-file ${on ? 'on' : ''}`} onClick={() => setSelected({ path: f.path, staged: isStaged })} title={f.path}>
         <span className="tree-name">
+          {f.secret && (
+            <span className="git-secret" title="Holds secrets. Commit all and Stage all leave it out; add it to .gitignore.">
+              <Icon name="lock" size={12} /> secret
+            </span>
+          )}
           {f.path.slice(slash + 1)}
           <span className="tree-path">{slash > 0 ? f.path.slice(0, slash) : ''}</span>
         </span>
@@ -397,7 +401,14 @@ Vibeloft switches to ${mi.defaultBranch}, brings it up to date, and merges your 
               −
             </button>
           ) : (
-            <button className="icon-btn" title="Stage" onClick={() => act('stage', () => api.gitStage(projectId, [f.path]))}>
+            <button
+              className="icon-btn"
+              title={f.secret ? 'Stage this secrets file (it would be committed)' : 'Stage'}
+              onClick={async () => {
+                if (f.secret && !(await confirmed(`${f.path} holds secrets. Stage it anyway? It will be committed and can end up on GitHub.`))) return
+                act('stage', () => api.gitStage(projectId, [f.path]))
+              }}
+            >
               <Icon name="plus" size={15} />
             </button>
           )}

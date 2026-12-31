@@ -2736,6 +2736,19 @@ kbd {
   padding: 0 5px;
   font-size: calc(13px * var(--ui-scale, 1));
 }
+.git-secret {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  color: var(--bad);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 600;
+  vertical-align: 1px;
+}
 .git-letter {
   width: 16px;
   text-align: center;
@@ -3693,6 +3706,62 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+.commit-files {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  max-height: 132px;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+.commit-files li {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+  min-width: 0;
+}
+.commit-files li.out .commit-file-path {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.commit-file-code {
+  width: 1.2em;
+  flex: none;
+  font-family: var(--mono);
+  color: var(--muted);
+}
+.commit-file-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.commit-secret {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--bad) 45%, transparent);
+  background: color-mix(in srgb, var(--bad) 10%, var(--panel));
+  border-radius: 8px;
+  color: var(--text);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+.commit-secret > svg {
+  color: var(--bad);
+  flex: none;
+}
+.commit-secret > span {
+  flex: 1 1 220px;
+}
+.commit-secret-include {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 .commit-pop textarea {
   font-family: var(--mono);

@@ -528,6 +528,8 @@ export interface GitFileChange {
   unstaged: boolean
   untracked: boolean
   conflicted: boolean
+  /** A .env-style file: "Commit all" leaves it out unless the user includes it */
+  secret?: boolean
 }
 
 export interface GitStatus {
@@ -715,7 +717,8 @@ export interface VibeApi {
   gitStatus(projectId: string): Promise<GitStatus>
   gitDiff(projectId: string, path: string, staged: boolean): Promise<{ original: string; modified: string }>
   gitStage(projectId: string, paths: string[]): Promise<void>
-  gitStageAll(projectId: string): Promise<void>
+  /** Stages every change except secret files, unless their paths are in `include` */
+  gitStageAll(projectId: string, include?: string[]): Promise<void>
   gitUnstage(projectId: string, paths: string[]): Promise<void>
   gitDiscard(projectId: string, paths: string[]): Promise<void>
   gitCommit(projectId: string, message: string): Promise<string>
@@ -726,7 +729,8 @@ export interface VibeApi {
   gitSwitch(projectId: string, name: string, create: boolean): Promise<void>
   gitLog(projectId: string): Promise<GitCommit[]>
   gitInit(projectId: string): Promise<void>
-  gitCommitMessage(projectId: string): Promise<string>
+  /** Describes the staged changes, or with `all` every change "Commit all" would include */
+  gitCommitMessage(projectId: string, all?: boolean): Promise<string>
   gitMergeInfo(projectId: string): Promise<{ defaultBranch: string | null; current: string | null; unmerged: number }>
   gitMergeIntoDefault(projectId: string): Promise<string>
   /** The project's git repositories ('' = the project folder; else an app folder) and the one the Git tab works on. */

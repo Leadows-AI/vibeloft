@@ -26,7 +26,7 @@ pub fn handle(ch: &str, a: &Args) -> Option<Res> {
         "git:status" => status(&id),
         "git:diff" => diff_sides(&id, &a.s(1), a.b(2)),
         "git:stage" => none(stage(&id, &a.strs(1))),
-        "git:stageAll" => none(root(&id).and_then(|cwd| git(&cwd, &["add", "-A"]).map(|_| ()))),
+        "git:stageAll" => none(stage_all(&id, &a.strs(1))),
         "git:unstage" => none(unstage(&id, &a.strs(1))),
         "git:discard" => none(discard(&id, &a.strs(1))),
         "git:commit" => commit(&id, &a.s(1)).map(Value::String),
@@ -272,6 +272,7 @@ fn parse_status(out: &str, pre: &str) -> (Head, Vec<Value>) {
             "staged": x != ' ' && x != '?',
             "unstaged": y != ' ',
             "untracked": x == '?',
+            "secret": is_secret(&path),
             "conflicted": x == 'U' || y == 'U' || (x == 'A' && y == 'A') || (x == 'D' && y == 'D'),
         });
         if x == 'R' || x == 'C' {
@@ -380,6 +381,39 @@ fn with_paths(base: &[&str], paths: &[String]) -> Vec<String> {
     base.iter().map(|s| s.to_string()).chain(paths.iter().cloned()).collect()
 }
 
+/// True for a file that holds secrets: .env, .env.local, prod.env … but not .env.example and the like.
+pub fn is_secret(path: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let lower = name.to_ascii_lowercase();
+    (lower == ".env" || lower.starts_with(".env.") || lower.ends_with(".env")) && !crate::files::EXAMPLE.is_match(name)
+}
+
+/// Stage every change except secret files, unless a secret's project path is in `include`.
+/// Secrets already staged (and not included) are unstaged, because a commit takes the whole index.
+fn stage_all(project_id: &str, include: &[String]) -> Result<(), String> {
+    stage_all_in(&root(project_id)?, &prefix(project_id)?, include)
+}
+
+fn stage_all_in(cwd: &Path, pre: &str, include: &[String]) -> Result<(), String> {
+    git(cwd, &["add", "-A", "--", "."])?;
+    let (_, files) = parse_status(&git(cwd, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?, pre);
+    let keep_out: Vec<String> = files
+        .iter()
+        .filter(|f| f["staged"] == true && f["secret"] == true)
+        .filter_map(|f| f["path"].as_str())
+        .filter(|p| !include.iter().any(|i| i == p))
+        .filter_map(|p| p.strip_prefix(pre).map(str::to_string))
+        .collect();
+    if keep_out.is_empty() {
+        return Ok(());
+    }
+    if git(cwd, &with_paths(&["restore", "--staged", "--"], &keep_out)).is_err() {
+        // Before the first commit there is no HEAD to restore from.
+        git(cwd, &with_paths(&["rm", "--cached", "-r", "-q", "--"], &keep_out))?;
+    }
+    Ok(())
+}
+
 fn stage(project_id: &str, paths: &[String]) -> Result<(), String> {
     let cwd = root(project_id)?;
     git(&cwd, &with_paths(&["add", "-A", "--"], &check_paths(in_repo(project_id, paths)?)?)).map(|_| ())
@@ -484,13 +518,30 @@ fn parse_commit(r: &str) -> Value {
     Value::Object(c)
 }
 
-/// Staged diff text, for writing a commit message with Claude.
-pub fn staged_diff(project_id: &str, max_chars: usize) -> Result<String, String> {
+/// Diff text for writing a commit message with Claude: the staged changes, or with `all`
+/// every change as "Commit all" would stage it (through a throwaway index, so nothing is staged).
+pub fn staged_diff(project_id: &str, max_chars: usize, all: bool) -> Result<String, String> {
     let cwd = root(project_id)?;
     // Never show .env files (secrets) to Claude.
     let no_secrets = ["--", ".", ":(exclude).env", ":(exclude).env.*", ":(exclude)**/.env", ":(exclude)**/.env.*", ":(exclude)*.env"];
-    let stat = git(&cwd, &[&["diff", "--cached", "--stat"][..], &no_secrets].concat())?;
-    let diff = git(&cwd, &[&["diff", "--cached", "--no-ext-diff", "-U2"][..], &no_secrets].concat())?;
+    let tmp = std::env::temp_dir().join(format!("vibeloft-msg-index-{}", std::process::id()));
+    let tmp_s = tmp.to_string_lossy().into_owned();
+    let env: Vec<(&str, &str)> = if all { vec![("GIT_INDEX_FILE", tmp_s.as_str())] } else { vec![] };
+    let run = || -> Result<(String, String), String> {
+        if all {
+            let real = PathBuf::from(git(&cwd, &["rev-parse", "--absolute-git-dir"])?.trim()).join("index");
+            if real.exists() {
+                fs::copy(&real, &tmp).map_err(|e| e.to_string())?;
+            }
+            git_with(&cwd, &["add", "-A", "--", "."], None, 120, &env)?;
+        }
+        let stat = git_with(&cwd, &[&["diff", "--cached", "--stat"][..], &no_secrets].concat(), None, 120, &env)?;
+        let diff = git_with(&cwd, &[&["diff", "--cached", "--no-ext-diff", "-U2"][..], &no_secrets].concat(), None, 120, &env)?;
+        Ok((stat, diff))
+    };
+    let result = run();
+    let _ = fs::remove_file(&tmp);
+    let (stat, diff) = result?;
     let body = if diff.chars().count() > max_chars { format!("{}\n… (diff truncated)", diff.chars().take(max_chars).collect::<String>()) } else { diff };
     Ok(format!("{stat}\n{body}"))
 }
@@ -498,6 +549,45 @@ pub fn staged_diff(project_id: &str, max_chars: usize) -> Result<String, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn secret_names() {
+        for p in [".env", "web/.env", ".env.local", "apps/api/.env.production", "prod.env", ".ENV"] {
+            assert!(is_secret(p), "{p}");
+        }
+        for p in [".env.example", "web/.env.sample", ".env.template", "env.ts", "src/environment.ts", ".envrc"] {
+            assert!(!is_secret(p), "{p}");
+        }
+    }
+
+    #[test]
+    fn stage_all_leaves_secrets_out() {
+        let dir = std::env::temp_dir().join(format!("vibeloft-stage-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("apps/api")).unwrap();
+        let g = |args: &[&str]| git(&dir, &[&["-c", "user.email=t@t", "-c", "user.name=t"][..], args].concat()).unwrap();
+        let staged = || g(&["diff", "--cached", "--name-only"]);
+        g(&["init", "-q"]);
+        for (f, t) in [("a.txt", "a"), (".env", "S=1"), ("apps/api/.env", "S=2"), (".env.example", "S="), ("ignored.env", "S=3"), (".gitignore", "ignored.env\n")] {
+            fs::write(dir.join(f), t).unwrap();
+        }
+        // No commits yet, and a secret already staged by hand.
+        g(&["add", ".env"]);
+        stage_all_in(&dir, "", &[]).unwrap();
+        let s = staged();
+        assert!(s.contains("a.txt") && s.contains(".env.example") && s.contains(".gitignore"), "{s}");
+        assert!(!s.lines().any(|l| l == ".env" || l == "apps/api/.env" || l == "ignored.env"), "{s}");
+        g(&["commit", "-qm", "one"]);
+        // A tracked secret that changes stays out; an included one goes in.
+        g(&["add", "-f", ".env"]);
+        g(&["commit", "-qm", "two"]);
+        fs::write(dir.join(".env"), "S=changed").unwrap();
+        stage_all_in(&dir, "", &[]).unwrap();
+        assert!(!staged().contains(".env\n") && staged().trim().is_empty(), "{}", staged());
+        stage_all_in(&dir, "", &["apps/api/.env".into()]).unwrap();
+        assert_eq!(staged().trim(), "apps/api/.env");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn porcelain_status() {
         let out = "## main...origin/main [ahead 1, behind 2]\0 M a.txt\0R  new.txt\0old.txt\0?? n.txt\0UU c.txt\0";
