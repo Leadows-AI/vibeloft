@@ -201,7 +201,18 @@ export function Empty(props: { title: string; text?: string; action?: ReactNode 
 /** Pick the project's code folder and save it. */
 export async function chooseFolder(ctx: AppCtx, project: Project): Promise<void> {
   const folder = await api.pickFolder()
-  if (folder) ctx.setDb(await api.saveProject({ ...project, localPath: folder }))
+  if (!folder) return
+  // The same detection as the project form: repository, type and tech stack.
+  const info = await api.inspectFolder(folder).catch(() => null)
+  ctx.setDb(
+    await api.saveProject({
+      ...project,
+      localPath: folder,
+      repo: project.repo ?? info?.repo ?? null,
+      kind: info?.kind ?? project.kind,
+      techStack: project.techStack.length ? project.techStack : (info?.techStack ?? [])
+    })
+  )
 }
 
 /** The empty state of a tab that needs the project's folder, with the button that fixes it. */

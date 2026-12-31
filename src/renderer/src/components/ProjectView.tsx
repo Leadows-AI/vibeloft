@@ -665,6 +665,7 @@ function Overview(props: {
           )}
         </section>
 
+{p.localPath && (
         <section className="card">
           <div className="card-head">
             <h3>Ask Claude</h3>
@@ -698,6 +699,7 @@ Compare it with how the app is built now: screens, layout, components, colours, 
             )}
           </div>
         </section>
+        )}
       </div>
 
       <aside className="overview-side">

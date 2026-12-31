@@ -147,7 +147,7 @@ In the sidebar, click a customer to fold its projects, or the arrow beside a pro
     screens: ['project:terminal', 'project:git'],
     keywords: 'commit push pull git save github message',
     tour: 'git',
-    body: `At the bottom of the Terminal tab, the git bar shows the branch, the number of changes and ↑/↓. Click **Commit & Push**: it lists the files, Claude writes the commit message, you can edit it, then one click commits and pushes (Ctrl+Enter commits without pushing). Files that hold secrets, like `.env`, are left out unless you tick **Include anyway**. **Pull** appears when GitHub has newer commits. The **Git** tab has a banner that always tells you the next step (commit, pull, push or merge) with a button for it.`
+    body: `At the bottom of the Terminal tab, the git bar shows the branch, the number of changes and ↑/↓. Click **Commit & Push**: it lists the files, Claude writes the commit message, you can edit it, then one click commits and pushes (Ctrl+Enter commits without pushing). Files that hold secrets, like .env, are left out unless you tick **Include anyway**. **Pull** appears when GitHub has newer commits. The **Git** tab has a banner that always tells you the next step (commit, pull, push or merge) with a button for it.`
   },
   {
     id: 'git-tab',
