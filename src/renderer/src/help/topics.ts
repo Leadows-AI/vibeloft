@@ -41,7 +41,7 @@ export const SCREEN_NAMES: Record<Screen, string> = {
   plugins: 'Claude Code Plugins',
   'project:overview': 'a project’s Overview tab',
   'project:board': 'a project’s Features & bugs tab',
-  'project:timeline': 'a project’s Timeline tab',
+  'project:timeline': 'a project’s Deliveries page',
   'project:time': 'a project’s Time tab',
   'project:architecture': 'a project’s Architecture tab',
   'project:files': 'a project’s Files tab',
@@ -132,7 +132,7 @@ In the sidebar, click a customer to fold its projects, or the arrow beside a pro
     title: 'Undo what Claude did',
     screens: ['project:terminal'],
     keywords: 'undo revert checkpoint restore mistake rollback',
-    body: `Every time you send Claude a prompt, Vibeloft saves a **checkpoint** of your files. If you don't like the result, click **Undo** in the bar after Claude's turn, or **Undo** at the bottom of the Terminal tab to pick an earlier checkpoint. Files go back exactly as they were. Your current files are saved first, so an undo can itself be undone. Commits, branches and ignored files like .env are never touched.`
+    body: `Every time you send Claude a prompt, Vibeloft saves a **checkpoint** of your files. If you don't like the result, click **Undo** in the bar after Claude's turn, or **Undo Claude** at the bottom of the Terminal tab to pick an earlier checkpoint. Files go back exactly as they were. Your current files are saved first, so an undo can itself be undone. Commits, branches and ignored files like .env are never touched.`
   },
   {
     id: 'review-changes',
@@ -212,7 +212,7 @@ To give a project its own account, open the project's **More → Edit project** 
     title: 'Deliveries and milestones',
     screens: ['timeline', 'project:timeline'],
     keywords: 'timeline milestone delivery deadline due date overdue',
-    body: `Each project's **Timeline** tab holds milestones with due dates; link features and bugs to them. **Deliveries** in the sidebar shows every customer's upcoming dates in one list, with overdue warnings. Milestones sync with GitHub milestones.`
+    body: `Each project's **Deliveries** page (in its **More** menu) holds the dates you've promised; link features and bugs to them. **Deliveries** in the sidebar shows every customer's upcoming dates in one list, with overdue warnings. Deliveries sync with GitHub milestones.`
   },
   {
     id: 'time',

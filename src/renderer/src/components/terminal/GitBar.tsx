@@ -134,7 +134,7 @@ export function GitBar(props: {
       <Dropdown
         label={
           <>
-            <Icon name="undo" size={15} /> Undo
+            <Icon name="undo" size={15} /> Undo Claude
           </>
         } title="Put files back the way they were before a Claude prompt" up width={400} onOpen={loadCheckpoints}>
         {(close) => (

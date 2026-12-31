@@ -111,7 +111,7 @@ export const LESSONS: Lesson[] = [
       {
         id: 'undo',
         title: 'Try Undo',
-        text: 'Not happy? Undo in the git bar puts the files back the way they were before a prompt. Nothing is lost: you can undo the undo.',
+        text: 'Not happy? Undo Claude in the git bar puts the files back the way they were before a prompt. Nothing is lost: you can undo the undo.',
         do: { kind: 'topic', id: 'undo', label: 'How Undo works' }
       },
       {

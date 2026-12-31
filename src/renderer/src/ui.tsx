@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { kindInfo } from './kinds'
 import { Icon } from './icons'
 import type { Database, Milestone, Project, WorkItem } from '../../shared/types'
+import type { AppCtx } from './App'
 
 export const api = window.vibe
 
@@ -193,5 +194,26 @@ export function Empty(props: { title: string; text?: string; action?: ReactNode 
       {props.text && <p>{props.text}</p>}
       {props.action}
     </div>
+  )
+}
+
+/** Pick the project's code folder and save it. */
+export async function chooseFolder(ctx: AppCtx, project: Project): Promise<void> {
+  const folder = await api.pickFolder()
+  if (folder) ctx.setDb(await api.saveProject({ ...project, localPath: folder }))
+}
+
+/** The empty state of a tab that needs the project's folder, with the button that fixes it. */
+export function NoFolder(props: { ctx: AppCtx; project: Project; text: string }): ReactNode {
+  return (
+    <Empty
+      title="No folder yet"
+      text={props.text}
+      action={
+        <button className="btn primary" onClick={() => void chooseFolder(props.ctx, props.project)}>
+          Choose folder…
+        </button>
+      }
+    />
   )
 }

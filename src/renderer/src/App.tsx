@@ -263,7 +263,11 @@ export default function App(): ReactNode {
                 {hidden.length}
               </span>
             )}
-            {s.openBugs > 0 && <span className="count bad">{s.openBugs}</span>}
+            {s.openBugs > 0 && (
+              <span className="count bad" title={`${s.openBugs} open bug${s.openBugs === 1 ? '' : 's'}`} aria-label={`${s.openBugs} open bug${s.openBugs === 1 ? '' : 's'}`}>
+                {s.openBugs}
+              </span>
+            )}
           </button>
           {linked && (
             <button
@@ -318,6 +322,8 @@ export default function App(): ReactNode {
     .map(byId)
     .filter((p): p is Project => !!p)
     .slice(0, 3)
+    // With a handful of projects the tree below already shows them all.
+    .filter(() => visibleProjects.length > 6)
 
   const ctx: AppCtx = { db, theme, setDb, go, newProject, closeProject, toggleHelp: () => setHelpOpen((o) => !o) }
   const screen: Screen =
@@ -347,6 +353,9 @@ export default function App(): ReactNode {
 
   return (
     <div className={`app ${navCollapsed ? 'nav-collapsed' : ''}`}>
+      <a className="skip-link" href="#main" onClick={(e) => (e.preventDefault(), document.getElementById('main')?.focus())}>
+        Skip to content
+      </a>
       <aside className="sidebar">
         <div className="brand">
           <img className="brand-mark-img" src={mark} alt="" draggable={false} />
@@ -386,7 +395,7 @@ export default function App(): ReactNode {
           <div className="sidebar-section-head">
             <span>Projects</span>
             <button className="btn small-btn sidebar-new" onClick={newProject}>
-              New Project
+              New project
             </button>
           </div>
           <button className="find-project" onClick={() => setSwitching(true)} title="Find and open any project">
@@ -446,7 +455,7 @@ export default function App(): ReactNode {
         <SidebarVersion />
       </aside>
 
-      <main className="main">
+      <main className="main" id="main" tabIndex={-1}>
         {route.view === 'dashboard' && <Dashboard ctx={ctx} />}
         {route.view === 'timeline' && <TimelineAll ctx={ctx} />}
         {route.view === 'customers' && <Customers ctx={ctx} />}

@@ -4,7 +4,7 @@ import type { GitCommit, GitFileChange, GitStatus } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import { monaco, monoOptions, setEditorTheme } from '../monaco'
 import { markDone } from '../help/progress'
-import { api, confirmed, relTime } from '../ui'
+import { api, confirmed, relTime, NoFolder } from '../ui'
 import { requestOpen } from '../filesBridge'
 import type { ProjectTab } from './ProjectView'
 import { RepoPicker, onRepoPicked } from './RepoPicker'
@@ -352,10 +352,7 @@ Vibeloft switches to ${mi.defaultBranch}, brings it up to date, and merges your 
   // ---------- render ----------
   if (!project.localPath) {
     return (
-      <div className="empty">
-        <h3>No local folder</h3>
-        <p>Edit the project and choose its folder to use source control.</p>
-      </div>
+<NoFolder ctx={ctx} project={project} text="Choose the folder with this project’s code to see its changes, commit and push." />
     )
   }
   if (st && !st.isRepo) {

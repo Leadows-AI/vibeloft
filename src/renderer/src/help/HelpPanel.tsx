@@ -81,7 +81,7 @@ export function HelpPanel(props: {
   }
 
   const checklist: { label: string; done: boolean; hint: string }[] = [
-    { label: 'Add a project', done: db.projects.length > 0, hint: 'Click New Project next to Projects in the sidebar.' },
+    { label: 'Add a project', done: db.projects.length > 0, hint: 'Click New project next to Projects in the sidebar.' },
     { label: 'Take a tour', done: progress.has('tourTaken'), hint: 'Pick one under Guided tours above.' },
     { label: 'Start Claude Code', done: progress.has('claudeStarted'), hint: 'Open a project and click New conversation in its Terminal tab.' },
     { label: 'Send Claude a prompt', done: progress.has('promptSent'), hint: 'Type in the terminal, or click a quick prompt.' },

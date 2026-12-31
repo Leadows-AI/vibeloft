@@ -316,7 +316,7 @@ ${ref()}`
             <option value="critical">Critical</option>
           </select>
         </Field>
-        <Field label="Delivery milestone">
+        <Field label="Delivery">
           <select className="input" value={w.milestoneId ?? ''} onChange={(e) => set('milestoneId', e.target.value || null)}>
             <option value="">None</option>
             {milestones.map((m) => (

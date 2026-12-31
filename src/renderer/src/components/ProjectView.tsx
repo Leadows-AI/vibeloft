@@ -6,7 +6,7 @@ import { LinkedProjectsCard } from './LinkedProjects'
 import { parentProject } from '../../../shared/nesting'
 import type { ChatMode, RepoInfo, SyncResult } from '../../../shared/types'
 import type { AppCtx } from '../App'
-import { api, customerName, dueLabel, fmtDate, KindBadge, Modal, projectStats, relTime, useWide } from '../ui'
+import { api, customerName, dueLabel, fmtDate, KindBadge, Modal, projectStats, relTime, useWide, chooseFolder } from '../ui'
 import { Board } from './Board'
 import { figmaLink, ProjectForm } from './ProjectForm'
 import { ProjectTimeline } from './Timeline'
@@ -50,7 +50,7 @@ const TABS: { id: ProjectTab; label: string; more?: true }[] = [
   { id: 'mobile', label: 'Mobile' },
   { id: 'board', label: 'Features & bugs' },
   { id: 'overview', label: 'Overview' },
-  { id: 'timeline', label: 'Timeline', more: true },
+  { id: 'timeline', label: 'Deliveries', more: true },
   { id: 'time', label: 'Time', more: true },
   { id: 'architecture', label: 'Architecture' },
   { id: 'preview', label: 'Preview' },
@@ -518,6 +518,14 @@ Click to try again.`}
 
       {/* Header and tabs stay put; only this area scrolls. Editor, terminal and
           chat fill it exactly and scroll inside themselves. */}
+      {!project.localPath && !['terminal', 'files', 'git', 'env'].includes(tab) && (
+        <div className="notice warn row between no-folder-bar">
+          <span>No folder yet: the terminal, files, git and the diagram need the folder with this project’s code.</span>
+          <button className="btn small-btn primary" onClick={() => void chooseFolder(ctx, project)}>
+            Choose folder…
+          </button>
+        </div>
+      )}
       <div className="project-body">
       <div className={`tab-body ${tab === 'files' || tab === 'git' || tab === 'preview' || tab === 'terminal' ? 'fill' : ''}`}>
         <Suspense fallback={<p className="muted pad">Loading…</p>}>
@@ -718,7 +726,9 @@ Compare it with how the app is built now: screens, layout, components, colours, 
                   {p.localPath.split(/[\\/]/).pop()} <Icon name="external" size={12} />
                 </button>
               ) : (
-                '—'
+                <button className="link" onClick={() => void chooseFolder(props.ctx, p)}>
+                  Choose folder…
+                </button>
               )}
             </dd>
             <dt>Last commit</dt>
@@ -729,6 +739,7 @@ Compare it with how the app is built now: screens, layout, components, colours, 
             <dd>{relTime(p.lastSyncedAt)}</dd>
             <dt>Stack</dt>
             <dd>
+              {p.techStack.length === 0 && '—'}
               <div className="chips">
                 {p.techStack.map((t) => (
                   <span key={t} className="chip">
