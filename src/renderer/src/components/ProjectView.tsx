@@ -772,7 +772,7 @@ Compare it with how the app is built now: screens, layout, components, colours, 
               Edit →
             </button>
           </div>
-          {milestones.length === 0 && <p className="muted">No upcoming milestones.</p>}
+          {milestones.length === 0 && <p className="muted">No upcoming deliveries.</p>}
           {milestones.map((m) => {
             const due = dueLabel(m.dueDate)
             return (

@@ -1180,13 +1180,13 @@ textarea.input {
 .work-card {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--brand-green);
   border-radius: 8px;
   padding: 9px 10px;
   cursor: grab;
 }
+/* Bug or feature shows in the card's own label; bugs get a faint red wash too. */
 .work-card.bug {
-  border-left-color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 4%, var(--panel));
 }
 .work-card:hover {
   border-color: var(--accent);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { kindInfo } from './kinds'
 import { Icon } from './icons'
 import type { Database, Milestone, Project, WorkItem } from '../../shared/types'
@@ -99,11 +99,12 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
   const dirty = useRef(false)
   const close = useRef(props.onClose)
   close.current = props.onClose
+  // Read while rendering, before an autoFocus inside the dialog moves focus.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null)
 
   useEffect(() => {
     const me = {}
     openModals.push(me)
-    const opener = document.activeElement as HTMLElement | null
     const el = box.current
     if (el && !el.contains(document.activeElement)) {
       const first = el.querySelector<HTMLElement>('.modal-body ' + FOCUSABLE.split(', ').join(', .modal-body ')) ?? el
