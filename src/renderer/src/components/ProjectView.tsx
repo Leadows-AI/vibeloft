@@ -312,7 +312,20 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
           <Icon name="edit" size={15} />
         </button>
         <span className="project-bar-sep" aria-hidden="true" />
-        <nav className="tabs" ref={navRef}>
+        <nav
+          className="tabs"
+          ref={navRef}
+          aria-label="Project pages"
+          onKeyDown={(e) => {
+            // Left/Right move between the tabs (and More).
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+            const items = [...e.currentTarget.querySelectorAll<HTMLElement>(':scope > button, :scope > .menu-wrap > button')]
+            const i = items.indexOf(document.activeElement as HTMLElement)
+            if (i < 0) return
+            e.preventDefault()
+            items[(i + (e.key === 'ArrowRight' ? 1 : items.length - 1)) % items.length].focus()
+          }}
+        >
           {tabs.map((t) => (
             <button key={t.id} data-tab={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
               {t.label}

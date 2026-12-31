@@ -29,7 +29,7 @@ export function ProjectTimeline({ ctx, projectId }: { ctx: AppCtx; projectId: st
         </button>
       </div>
       {list.length === 0 ? (
-        <Empty title="No milestones yet" text="Add the delivery dates you've agreed with the customer." />
+        <Empty title="No deliveries yet" text="Add the delivery dates you've agreed with the customer." />
       ) : (
         <div className="timeline">
           {list.map((m) => {
@@ -51,6 +51,16 @@ export function ProjectTimeline({ ctx, projectId }: { ctx: AppCtx; projectId: st
                   <div className="progress">
                     <div style={{ width: `${pct}%` }} />
                   </div>
+                  {items.length > 0 && (
+                    <ul className="milestone-items">
+                      {items.slice(0, 6).map((w) => (
+                        <li key={w.id} className={w.status === 'done' ? 'done' : ''}>
+                          {w.status === 'done' && <Icon name="check" size={11} />} {w.kind === 'bug' ? 'Bug' : 'Feature'}: {w.title}
+                        </li>
+                      ))}
+                      {items.length > 6 && <li className="muted">and {items.length - 6} more</li>}
+                    </ul>
+                  )}
                   {m.notes && <p className="small">{m.notes}</p>}
                 </div>
               </button>
