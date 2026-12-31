@@ -3,3 +3,10 @@ Copyright 2026 Leadows Technologies
 
 This product includes software developed at Leadows Technologies
 (https://www.leadows.com).
+
+The Architecture diagram editor (src/renderer/chizmo) is Chizmo, by Leadows
+Technologies. It bundles:
+- elkjs (https://github.com/kieler/elkjs), Eclipse Public License 2.0.
+  Its source code is available at that address.
+- fflate (https://github.com/101arrowz/fflate), MIT License.
+- zustand (https://github.com/pmndrs/zustand), MIT License.

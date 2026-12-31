@@ -3,7 +3,11 @@ import { Icon } from '../icons'
 import type { AppCtx } from '../App'
 import { remember, remembered } from '../prefs'
 import { api, Empty, relTime } from '../ui'
+import { ArchDiagram, useHasDiagram } from './ArchDiagram'
 import { Markdown } from './Markdown'
+
+type ArchView = 'diagram' | 'repo' | 'generated'
+const isView = (v: string): v is ArchView => v === 'diagram' || v === 'repo' || v === 'generated'
 
 // A repository's own architecture page, shown in place of the generated overview when it has one.
 const REPO_DOCS = ['docs/architecture.html', 'docs/ARCHITECTURE.html']
@@ -49,20 +53,46 @@ export function Architecture({ ctx, projectId }: { ctx: AppCtx; projectId: strin
   const [note, setNote] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(p.architecture)
-  const repoDoc = useRepoDoc(projectId, !!p.localPath)
-  const [view, setView] = useState<'repo' | 'generated'>(() => (remembered(`archView:${projectId}`, 'repo') === 'generated' ? 'generated' : 'repo'))
+  const hasFolder = !!p.localPath
+  const repoDoc = useRepoDoc(projectId, hasFolder)
+  const hasDiagram = useHasDiagram(projectId, hasFolder)
+  const [picked, setPicked] = useState<ArchView | null>(() => {
+    const v = remembered(`archView:${projectId}`, '')
+    return isView(v) ? v : null
+  })
   const [scripts, setScripts] = useState(() => remembered(`archScripts:${projectId}`, 'off') === 'on')
-  const showRepo = !!repoDoc && (view === 'repo' || !p.architecture) && !editing
-  const pickView = (v: 'repo' | 'generated'): void => {
-    setView(v)
+  // The diagram and the repo page need the project's folder; the generated overview needs to exist.
+  const views: ArchView[] = [...(hasFolder ? (['diagram', 'repo'] as const) : []), ...(p.architecture ? (['generated'] as const) : [])]
+  // Nothing picked yet: whatever this project already has, the diagram first.
+  const view: ArchView =
+    picked && views.includes(picked) ? picked : hasDiagram ? 'diagram' : repoDoc ? 'repo' : p.architecture ? 'generated' : hasFolder ? 'diagram' : 'generated'
+  const pickView = (v: ArchView): void => {
+    setPicked(v)
     remember(`archView:${projectId}`, v)
   }
+  const switcher = views.length > 1 ? <ViewSwitch view={view} views={views} onPick={pickView} /> : null
 
-  if (showRepo) {
+  // Still looking for the files: don't flash one view and then another.
+  if (hasFolder && hasDiagram === null && (!picked || picked === 'diagram')) return null
+
+  if (view === 'diagram' && !editing) {
+    return <ArchDiagram key={projectId} projectId={projectId} theme={ctx.theme} exists={!!hasDiagram} toolbarStart={switcher} />
+  }
+
+  if (view === 'repo' && !editing && !repoDoc) {
+    return (
+      <div>
+        <div className="toolbar">{switcher}</div>
+        <CreateWithClaudeCode />
+      </div>
+    )
+  }
+
+  if (view === 'repo' && repoDoc && !editing) {
     return (
       <div className="arch-repo">
         <div className="toolbar">
-          {p.architecture && <ViewSwitch view="repo" onPick={pickView} />}
+          {switcher}
           <p className="muted small mono">{repoDoc.rel}</p>
           <div className="grow" />
           <label className="row gap-s small" title="Let the page run its own scripts (for example to draw diagrams). It still can't reach Vibeloft or your files.">
@@ -116,9 +146,9 @@ export function Architecture({ ctx, projectId }: { ctx: AppCtx; projectId: strin
 
   return (
     <div>
-      {!repoDoc && !editing && <CreateWithClaudeCode compact />}
+      {!hasFolder && !editing && <CreateWithClaudeCode compact />}
       <div className="toolbar">
-        {repoDoc && !editing && <ViewSwitch view="generated" onPick={pickView} />}
+        {!editing && switcher}
         <p className="muted">{p.architectureUpdatedAt ? `Generated ${relTime(p.architectureUpdatedAt)}` : ''}</p>
         <div className="grow" />
         {!editing && (
@@ -210,15 +240,20 @@ function CreateWithClaudeCode({ compact }: { compact?: boolean }): ReactNode {
   )
 }
 
-function ViewSwitch({ view, onPick }: { view: 'repo' | 'generated'; onPick: (v: 'repo' | 'generated') => void }): ReactNode {
+const VIEW_LABELS: Record<ArchView, { label: string; title: string }> = {
+  diagram: { label: 'Diagram', title: 'An editable diagram kept in docs/architecture.chizmo' },
+  repo: { label: 'Repo doc', title: 'docs/architecture.html from the repository' },
+  generated: { label: 'Generated overview', title: 'The overview Claude wrote' }
+}
+
+function ViewSwitch({ view, views, onPick }: { view: ArchView; views: ArchView[]; onPick: (v: ArchView) => void }): ReactNode {
   return (
     <div className="segmented" role="tablist" aria-label="Architecture view">
-      <button role="tab" aria-selected={view === 'repo'} className={view === 'repo' ? 'on' : ''} onClick={() => onPick('repo')} title="docs/architecture.html from the repository">
-        Repo doc
-      </button>
-      <button role="tab" aria-selected={view === 'generated'} className={view === 'generated' ? 'on' : ''} onClick={() => onPick('generated')} title="The overview Claude wrote">
-        Generated overview
-      </button>
+      {views.map((v) => (
+        <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => onPick(v)} title={VIEW_LABELS[v].title}>
+          {VIEW_LABELS[v].label}
+        </button>
+      ))}
     </div>
   )
 }

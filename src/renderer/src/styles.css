@@ -1302,6 +1302,32 @@ textarea.input {
   /* Repo pages usually assume a white page. */
   background: #fff;
 }
+/* The diagram editor (Chizmo) takes the whole tab, below its toolbar. */
+.arch-diagram {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 520px;
+}
+.arch-diagram > .toolbar {
+  margin-bottom: 10px;
+}
+.arch-diagram > .toolbar p {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.arch-status.bad {
+  color: var(--bad);
+}
+.arch-diagram-frame {
+  flex: 1;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
 .markdown {
   line-height: 1.65;
 }
