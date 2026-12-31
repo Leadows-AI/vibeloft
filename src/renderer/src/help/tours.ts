@@ -21,7 +21,7 @@ export const TOURS: Record<TourId, { title: string; blurb: string; steps: TourSt
       { target: '.nav', title: 'Your overview', text: 'Dashboard shows every project at a glance, Deliveries shows upcoming dates for all customers, Customers lists who each project is for, and Settings holds your preferences.' },
       { target: '.sidebar-section-head', title: 'Your projects', text: 'Each project is a code folder for a customer. Click New project to add one: from a folder, from GitHub, or a ready-made web or mobile template. Pin your favourites with the pin icon, and fold a customer’s group to hide its projects.' },
       { target: '.project-list', title: 'Open a project', text: 'Click a project to open it. A pulsing dot means Claude finished or needs you there; a red number is open bugs. The icon before the name shows the kind of project, and a link icon means it’s linked to another project: click it for the details.' },
-      { target: '.find-project', title: 'Jump anywhere', text: 'Click here or press Ctrl+K, then type part of a project’s name. Each project reopens on the tab you left it on.' },
+      { target: '.find-project', title: 'Jump anywhere', text: 'Click here or press Ctrl+K, then type part of a project’s name. Add a tab (“shop git”) to land on it, or type a page like Settings.' },
       { target: '.app-tools', title: 'Help, light and dark', text: 'Top right on every screen. The ? opens help (or press F1): ask a question, take another tour, or follow the Getting started checklist. The moon or sun switches between dark and light; Settings also has System, which follows your computer.' }
     ]
   },
