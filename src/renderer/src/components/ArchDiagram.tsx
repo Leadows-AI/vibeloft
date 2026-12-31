@@ -227,6 +227,7 @@ export function ArchDiagram(props: { projectId: string; theme: 'light' | 'dark';
             stay where they are.
           </p>
           <ArchTaskButton projectId={projectId} task="draw" primary icon={<Icon name="terminal" size={14} />} label={(a) => `Draw with ${a}`} />
+          <ArchTaskButton projectId={projectId} task="views" icon={<Icon name="terminal" size={14} />} label={(a) => `Draw all views with ${a}`} title="Logical, data model, process, development, deployment, network, use cases and sequences, in one go" />
           <button className="btn arch-blank" onClick={() => setBlank(true)}>
             <Icon name="plus" size={14} /> Or start a blank diagram
           </button>

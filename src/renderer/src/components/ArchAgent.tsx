@@ -13,7 +13,7 @@ export const DIAGRAM_TEXT = 'docs/architecture.chizmo.txt'
 export const FORMAT = 'docs/chizmo-format.txt'
 export const PAGE = 'docs/architecture.html'
 
-export type ArchTask = 'draw' | 'redraw' | 'page' | 'repage'
+export type ArchTask = 'draw' | 'views' | 'redraw' | 'page' | 'repage'
 
 const PAGE_RULES =
   'Put all CSS inline in a <style> tag, draw diagrams as inline <svg> (no JavaScript, no external images, fonts or CDNs), ' +
@@ -25,6 +25,13 @@ const PROMPTS: Record<ArchTask, string> = {
     `and the settings that name databases, queues and outside services) and write ${DIAGRAM_TEXT}: an architecture diagram of the system in that format, ` +
     `with only the diagram lines. Use views (the 4+1 view model) only if the system is large enough to need them. Draw what is there, not what such a project ` +
     `usually has. Only create or change ${DIAGRAM_TEXT}. When you are done, say in one or two lines what you were unsure of.`,
+  views:
+    `Read ${FORMAT}, which describes the Chizmo diagram text format. Then read this repository (the readme, the build and deployment files, the entry points, ` +
+    `and the settings that name databases, queues and outside services) and write ${DIAGRAM_TEXT}: the architecture in the 4+1 views, in that format. Draw a logical view ` +
+    `(plus a data model if it stores data), a process view (view: execution), a development view, a physical view (view: deployment, plus a network diagram if you find one), ` +
+    `and for the scenarios a use case diagram of its two or three key use cases with a sequence diagram for each, named the same and using the names from the other views. ` +
+    `Skip a view you found nothing for, and draw what is there, not what such a project usually has. Only create or change ${DIAGRAM_TEXT}. ` +
+    `When you are done, say in one or two lines what you were unsure of.`,
   redraw:
     `${DIAGRAM_TEXT} is the architecture diagram of this repository, in the Chizmo text format described in ${FORMAT}. Read the code and update the diagram ` +
     `so it matches what is there now. Keep the names of the boxes that still exist, so their places in the drawing are kept. Only change ${DIAGRAM_TEXT}. ` +
@@ -38,14 +45,14 @@ const PROMPTS: Record<ArchTask, string> = {
     `${PAGE_RULES} Only change ${PAGE}. When you are done, list in a few lines what changed.`
 }
 
-const TITLES: Record<ArchTask, string> = { draw: 'draw diagram', redraw: 'update diagram', page: 'write architecture page', repage: 'update architecture page' }
+const TITLES: Record<ArchTask, string> = { draw: 'draw diagram', views: 'draw all views', redraw: 'update diagram', page: 'write architecture page', repage: 'update architecture page' }
 
 /** The prompt a task sends, to show what will happen. */
 export const archPrompt = (task: ArchTask): string => PROMPTS[task]
 
 /** Starts the task in a new Terminal tab and switches to it. The diagram tasks get the format guide next to the diagram first. */
 export async function runArchTask(projectId: string, task: ArchTask, agent: AgentId): Promise<void> {
-  if (task === 'draw' || task === 'redraw') await writeFormat(projectId)
+  if (task !== 'page' && task !== 'repage') await writeFormat(projectId)
   const t = await import('../termStore')
   await t.openAgentTask(projectId, { title: `${agentName(agent)} (${TITLES[task]})`, prompt: PROMPTS[task], plan: false, agent })
   window.dispatchEvent(new CustomEvent('vibeloft:goto-tab', { detail: { tab: 'terminal' } }))
