@@ -6125,3 +6125,60 @@ button.activity-text.link:hover {
   flex-direction: column;
   gap: 2px;
 }
+
+.modal:focus {
+  outline: none;
+}
+
+.welcome-paths {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 14px 0 4px;
+  text-align: left;
+}
+.welcome-path {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.welcome-path:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.welcome-path b {
+  font-size: calc(14px * var(--ui-scale, 1));
+}
+.welcome-path span {
+  color: var(--muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+  line-height: 1.4;
+}
+
+/* Project More menu: descriptions wrap instead of scrolling sideways; Delete sits apart. */
+.project-bar .tabs .menu {
+  overflow-x: hidden;
+}
+.project-bar .tabs .menu button {
+  white-space: normal;
+  flex: none;
+}
+.menu-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border);
+}
+.menu button.menu-danger b {
+  color: var(--bad);
+}
+.menu button.menu-danger:hover {
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
+}

@@ -64,6 +64,14 @@ export function Tour(props: { id: TourId; go: (step: TourStep) => void; onClose:
     return () => clearInterval(t)
   }, [index])
 
+  // Give focus back to whatever had it before the tour.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
+    return () => {
+      if (opener?.isConnected && opener !== document.body) opener.focus()
+    }
+  }, [])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') props.onClose(false)
@@ -84,10 +92,14 @@ export function Tour(props: { id: TourId; go: (step: TourStep) => void; onClose:
     if (index > 0) setIndex(index - 1)
   }
 
-  // Place the note below the target if there's room, else above, else beside it.
+  // Beside a narrow target (the sidebar) when there's room, so the note never covers it;
+  // else below it, else above, else beside it anyway.
   const W = 340
   let pop: { top: number; left: number } = { top: window.innerHeight / 2 - 80, left: window.innerWidth / 2 - W / 2 }
-  if (box) {
+  const beside = box && box.width < window.innerWidth / 3 && box.left + box.width + W + 24 < window.innerWidth
+  if (box && beside) {
+    pop = { top: Math.max(12, Math.min(box.top, window.innerHeight - 220)), left: box.left + box.width + 12 }
+  } else if (box) {
     const below = box.top + box.height + 12
     const left = Math.min(Math.max(12, box.left), window.innerWidth - W - 12)
     if (below + 180 < window.innerHeight) pop = { top: below, left }
@@ -96,7 +108,7 @@ export function Tour(props: { id: TourId; go: (step: TourStep) => void; onClose:
   }
 
   return (
-    <div className="tour-layer" role="dialog" aria-label={`${tour.title}: ${step.title}`}>
+    <div className="tour-layer" role="dialog" aria-modal="true" aria-label={`${tour.title}: ${step.title}`}>
       {box ? (
         <div className="tour-spot" style={{ top: box.top, left: box.left, width: box.width, height: box.height }} />
       ) : (

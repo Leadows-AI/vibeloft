@@ -585,6 +585,11 @@ export function useTerminals(projectId: string): { list: TerminalInfo[]; activeI
   }
 }
 
+/** Running terminals that aren't a coding agent: shells, dev servers. */
+export function runningShells(projectId: string): number {
+  return [...sessions.values()].filter((s) => s.info.projectId === projectId && !s.info.exited && !isAgent(s.info)).length
+}
+
 export function runningCount(projectId: string): number {
   return [...sessions.values()].filter((s) => s.info.projectId === projectId && !s.info.exited).length
 }

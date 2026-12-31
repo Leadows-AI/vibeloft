@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { kindInfo } from './kinds'
 import { Icon } from './icons'
 import type { Database, Milestone, Project, WorkItem } from '../../shared/types'
@@ -8,6 +8,19 @@ export const api = window.vibe
 /** Ask OK/Cancel. tauri-plugin-dialog swaps window.confirm for an async native dialog, so a bare `if (!confirm())` never waits. */
 export const confirmed = (message: string): Promise<boolean> =>
   Promise.resolve(confirm(message) as boolean | Promise<boolean>).then((ok) => ok === true, () => false)
+
+/** True while the window is at least `px` CSS pixels wide. */
+export function useWide(px: number): boolean {
+  const q = `(min-width: ${px}px)`
+  return useSyncExternalStore(
+    (cb) => {
+      const m = matchMedia(q)
+      m.addEventListener('change', cb)
+      return () => m.removeEventListener('change', cb)
+    },
+    () => matchMedia(q).matches
+  )
+}
 
 export const uid = (): string => crypto.randomUUID()
 export const nowIso = (): string => new Date().toISOString()
@@ -74,20 +87,76 @@ export function customerName(db: Database, p: Project): string {
   return db.customers.find((c) => c.id === p.customerId)?.name ?? 'No customer'
 }
 
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+/** Open modals, newest last: only the top one answers Esc. */
+const openModals: object[] = []
+
+/** A dialog that keeps focus inside, gives it back when it closes, and asks before
+ *  Esc, the close button or a click outside throws away something the user typed. */
 export function Modal(props: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }): ReactNode {
+  const box = useRef<HTMLDivElement>(null)
+  const dirty = useRef(false)
+  const close = useRef(props.onClose)
+  close.current = props.onClose
+
   useEffect(() => {
+    const me = {}
+    openModals.push(me)
+    const opener = document.activeElement as HTMLElement | null
+    const el = box.current
+    if (el && !el.contains(document.activeElement)) {
+      const first = el.querySelector<HTMLElement>('.modal-body ' + FOCUSABLE.split(', ').join(', .modal-body ')) ?? el
+      first.focus()
+    }
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') props.onClose()
+      if (openModals[openModals.length - 1] !== me || !el) return
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault()
+        void tryClose()
+      } else if (e.key === 'Tab') {
+        const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent !== null)
+        if (items.length === 0) return
+        const [first, last] = [items[0], items[items.length - 1]]
+        if (!el.contains(document.activeElement)) {
+          e.preventDefault()
+          first.focus()
+        } else if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault()
+          last.focus()
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [props.onClose])
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      openModals.splice(openModals.indexOf(me), 1)
+      if (opener?.isConnected) opener.focus()
+    }
+  }, [])
+
+  async function tryClose(): Promise<void> {
+    if (dirty.current && !(await confirmed('Close without saving? What you typed will be lost.'))) return
+    close.current()
+  }
+
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
-      <div className={`modal ${props.wide ? 'wide' : ''}`} role="dialog" aria-label={props.title}>
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && void tryClose()}>
+      <div
+        ref={box}
+        className={`modal ${props.wide ? 'wide' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={props.title}
+        tabIndex={-1}
+        onInput={() => (dirty.current = true)}
+        onChange={() => (dirty.current = true)}
+      >
         <div className="modal-head">
           <h2>{props.title}</h2>
-          <button className="icon-btn" onClick={props.onClose} aria-label="Close">
+          <button className="icon-btn" onClick={() => void tryClose()} aria-label="Close">
             <Icon name="close" size={16} />
           </button>
         </div>

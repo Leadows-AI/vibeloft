@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AppTools } from './AppTools'
 import { TeamCard } from './TeamCard'
 import { rememberTab, tabFor } from '../nav'
@@ -6,7 +6,7 @@ import { LinkedProjectsCard } from './LinkedProjects'
 import { parentProject } from '../../../shared/nesting'
 import type { ChatMode, RepoInfo, SyncResult } from '../../../shared/types'
 import type { AppCtx } from '../App'
-import { api, customerName, dueLabel, fmtDate, KindBadge, Modal, projectStats, relTime } from '../ui'
+import { api, customerName, dueLabel, fmtDate, KindBadge, Modal, projectStats, relTime, useWide } from '../ui'
 import { Board } from './Board'
 import { figmaLink, ProjectForm } from './ProjectForm'
 import { ProjectTimeline } from './Timeline'
@@ -39,6 +39,9 @@ export type ProjectTab = 'overview' | 'board' | 'timeline' | 'time' | 'architect
 
 // In the order you work: the tabs you use every day, then the occasional
 // ones, which live under "More".
+/** Tabs where the file tree is open by default. */
+const TREE_TABS = new Set<string>(['terminal', 'git', 'mobile'])
+
 const TABS: { id: ProjectTab; label: string; more?: true }[] = [
   { id: 'terminal', label: 'Terminal' },
   { id: 'files', label: 'Files' },
@@ -70,8 +73,13 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
   const [reporting, setReporting] = useState(false)
   // The file tree on the right: open by default, remembered across projects and restarts.
   const [treeOpen, setTreeOpen] = useState(() => remembered('projectTree', '1') === '1')
+  // On narrow windows, and on tabs that don't work with files, it folds to its rail by itself
+  // (without changing the saved choice); clicking the rail brings it back for this tab.
+  const wide = useWide(1280)
+  const [peek, setPeek] = useState(false)
   const showTree = (open: boolean): void => {
     setTreeOpen(open)
+    setPeek(open)
     remember('projectTree', open ? '1' : '0')
   }
   const [info, setInfo] = useState<RepoInfo | null>(null)
@@ -81,9 +89,33 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
     setIsMobile(false)
     if (project.localPath) void api.mobileInfo(projectId).then((m) => setIsMobile(!!m), () => setIsMobile(false))
   }, [projectId, project.localPath])
-  const tabs = TABS.filter((t) => !t.more && (t.id !== 'mobile' || isMobile))
-  const moreTabs = TABS.filter((t) => t.more)
+  const allTabs = TABS.filter((t) => !t.more && (t.id !== 'mobile' || isMobile))
+  // Tabs that don't fit the header move into More, last first (measured below).
+  const [hidden, setHidden] = useState(0)
+  const tabs = allTabs.slice(0, allTabs.length - hidden)
+  const moreTabs = [...allTabs.slice(allTabs.length - hidden), ...TABS.filter((t) => t.more)]
   const inMore = moreTabs.find((t) => t.id === tab)
+  const navRef = useRef<HTMLElement>(null)
+  const growRef = useRef<HTMLDivElement>(null)
+  const tabWidths = useRef<Record<string, number>>({})
+  const [, setBarWidth] = useState(0)
+  useLayoutEffect(() => {
+    const nav = navRef.current
+    if (!nav) return
+    nav.querySelectorAll<HTMLElement>(':scope > button[data-tab]').forEach((b) => (tabWidths.current[b.dataset.tab!] = b.offsetWidth))
+    if (nav.scrollWidth > nav.clientWidth + 1 && hidden < allTabs.length - 1) setHidden(hidden + 1)
+    else if (hidden > 0) {
+      const back = allTabs[allTabs.length - hidden]
+      if ((growRef.current?.offsetWidth ?? 0) > (tabWidths.current[back.id] ?? 140) + 16) setHidden(hidden - 1)
+    }
+  })
+  useEffect(() => {
+    const bar = navRef.current?.parentElement
+    if (!bar) return
+    const ro = new ResizeObserver(() => setBarWidth(bar.clientWidth))
+    ro.observe(bar)
+    return () => ro.disconnect()
+  }, [])
   const [sync, setSync] = useState<{ busy: boolean; result?: SyncResult; error?: string; quietError?: string }>({ busy: false })
 
 
@@ -279,13 +311,10 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
         <button className="icon-btn project-edit-btn" title="Edit project: name, type, customer and more" aria-label="Edit project" onClick={() => setEditing(true)}>
           <Icon name="edit" size={15} />
         </button>
-        <button className="icon-btn project-edit-btn" title="Close project: stops its terminals" aria-label="Close project" onClick={() => void ctx.closeProject(projectId)}>
-          <Icon name="close" size={15} />
-        </button>
         <span className="project-bar-sep" aria-hidden="true" />
-        <nav className="tabs">
+        <nav className="tabs" ref={navRef}>
           {tabs.map((t) => (
-            <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
+            <button key={t.id} data-tab={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
               {t.label}
               {t.id === 'git' && changeCount > 0 && (
                 <span className="tab-count" title={`${changeCount} uncommitted change${changeCount === 1 ? '' : 's'}`}>
@@ -417,8 +446,10 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
                       </b>
                       <span>{project.archivedAt ? 'Show it in the sidebar and dashboard again' : 'Hide it and close its terminals; nothing is lost'}</span>
                     </button>
+                    <div className="menu-sep" role="separator" />
                     <button
                       role="menuitem"
+                      className="menu-danger"
                       onClick={() => {
                         close()
                         remove()
@@ -433,7 +464,7 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
             )}
           </Dropdown>
         </nav>
-        <div className="grow" />
+        <div className="grow" ref={growRef} />
         <div className="row gap-s">
           {/* Sync runs by itself; the header only shows something when an automatic sync failed. */}
           {project.repo && sync.quietError && (
@@ -505,7 +536,7 @@ Click to try again.`}
       </div>
       {/* The Files tab has its own tree. */}
       {project.localPath && tab !== 'files' &&
-        (treeOpen ? (
+        (treeOpen && (peek || (wide && TREE_TABS.has(tab))) ? (
           <ProjectTree
             ctx={ctx}
             projectId={projectId}
