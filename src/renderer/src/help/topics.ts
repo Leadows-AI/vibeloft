@@ -147,7 +147,7 @@ In the sidebar, click a customer to fold its projects, or the arrow beside a pro
     screens: ['project:terminal', 'project:git'],
     keywords: 'commit push pull git save github message',
     tour: 'git',
-    body: `At the bottom of the Terminal tab, the git bar shows the branch, the number of changes and ↑/↓. Click **Commit & Push**: Claude writes the commit message, you can edit it, then one click commits and pushes. **Pull** appears when GitHub has newer commits. The **Git** tab has a banner that always tells you the next step (commit, pull, push or merge) with a button for it.`
+    body: `At the bottom of the Terminal tab, the git bar shows the branch, the number of changes and ↑/↓. Click **Commit & Push**: it lists the files, Claude writes the commit message, you can edit it, then one click commits and pushes (Ctrl+Enter commits without pushing). Files that hold secrets, like `.env`, are left out unless you tick **Include anyway**. **Pull** appears when GitHub has newer commits. The **Git** tab has a banner that always tells you the next step (commit, pull, push or merge) with a button for it.`
   },
   {
     id: 'git-tab',
@@ -190,7 +190,7 @@ In the sidebar, click a customer to fold its projects, or the arrow beside a pro
     title: '.env files and secrets',
     screens: ['project:env'],
     keywords: 'env environment secrets keys variables gitignore',
-    body: `The **Environment** tab shows the project's .env files with values hidden until you click. It warns if a .env file isn't ignored by git and can add it to .gitignore for you. Vibeloft never sends .env values to Claude.`
+    body: `The **Environment** tab shows the project's .env files with values hidden until you click. It warns if a .env file isn't ignored by git and can add it to .gitignore for you. Vibeloft's commit buttons leave .env files out unless you include them, and Vibeloft never sends .env values to Claude.`
   },
   {
     id: 'board',

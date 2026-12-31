@@ -272,7 +272,8 @@ fn parse_status(out: &str, pre: &str) -> (Head, Vec<Value>) {
             "staged": x != ' ' && x != '?',
             "unstaged": y != ' ',
             "untracked": x == '?',
-            "secret": is_secret(&path),
+            // A secret being removed from git (rm --cached, or deleted) is safe to commit.
+            "secret": is_secret(&path) && x != 'D' && !(x == ' ' && y == 'D'),
             "conflicted": x == 'U' || y == 'U' || (x == 'A' && y == 'A') || (x == 'D' && y == 'D'),
         });
         if x == 'R' || x == 'C' {
@@ -394,7 +395,11 @@ fn stage_all(project_id: &str, include: &[String]) -> Result<(), String> {
     stage_all_in(&root(project_id)?, &prefix(project_id)?, include)
 }
 
-fn stage_all_in(cwd: &Path, pre: &str, include: &[String]) -> Result<(), String> {
+fn stage_all_in(dir: &Path, pre: &str, include: &[String]) -> Result<(), String> {
+    // From the top of the repository: status paths are relative to it, and a project
+    // folder inside a bigger repository commits that whole repository.
+    let top = PathBuf::from(git(dir, &["rev-parse", "--show-toplevel"])?.trim());
+    let cwd = top.as_path();
     git(cwd, &["add", "-A", "--", "."])?;
     let (_, files) = parse_status(&git(cwd, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?, pre);
     let keep_out: Vec<String> = files
@@ -521,7 +526,7 @@ fn parse_commit(r: &str) -> Value {
 /// Diff text for writing a commit message with Claude: the staged changes, or with `all`
 /// every change as "Commit all" would stage it (through a throwaway index, so nothing is staged).
 pub fn staged_diff(project_id: &str, max_chars: usize, all: bool) -> Result<String, String> {
-    let cwd = root(project_id)?;
+    let cwd = PathBuf::from(git(&root(project_id)?, &["rev-parse", "--show-toplevel"])?.trim());
     // Never show .env files (secrets) to Claude.
     let no_secrets = ["--", ".", ":(exclude).env", ":(exclude).env.*", ":(exclude)**/.env", ":(exclude)**/.env.*", ":(exclude)*.env"];
     let tmp = std::env::temp_dir().join(format!("vibeloft-msg-index-{}", std::process::id()));
@@ -585,6 +590,21 @@ mod tests {
         assert!(!staged().contains(".env\n") && staged().trim().is_empty(), "{}", staged());
         stage_all_in(&dir, "", &["apps/api/.env".into()]).unwrap();
         assert_eq!(staged().trim(), "apps/api/.env");
+        g(&["commit", "-qm", "three"]);
+        // Removing a tracked secret from git stays staged.
+        g(&["rm", "--cached", "-q", ".env"]);
+        fs::write(dir.join(".gitignore"), "ignored.env\n.env\n").unwrap();
+        stage_all_in(&dir, "", &[]).unwrap();
+        let s = staged();
+        assert!(s.lines().any(|l| l == ".env") && s.contains(".gitignore"), "{s}");
+        g(&["commit", "-qm", "four"]);
+        // A project folder inside a bigger repository.
+        fs::create_dir_all(dir.join("apps/web")).unwrap();
+        fs::write(dir.join("apps/web/.env.local"), "S=4").unwrap();
+        fs::write(dir.join("apps/web/app.js"), "x").unwrap();
+        stage_all_in(&dir.join("apps/web"), "", &[]).unwrap();
+        let s = staged();
+        assert!(s.contains("apps/web/app.js") && !s.contains(".env.local"), "{s}");
         let _ = fs::remove_dir_all(&dir);
     }
 

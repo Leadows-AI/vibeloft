@@ -228,6 +228,8 @@ export function GitPanel(props: { ctx: AppCtx; projectId: string; goTab: (t: Pro
       if (!(await confirmed(`Nothing is staged. Stage all ${plain} changed file${plain === 1 ? '' : 's'} and commit them?${left ? ` ${left} secret file${left === 1 ? ' stays' : 's stay'} out.` : ''}`))) return
       if (!(await act('stage', () => api.gitStageAll(projectId)))) return
     }
+    const secret = staged.filter((f) => f.secret).map((f) => f.path)
+    if (secret.length && !(await confirmed(`${secret.join(', ')} ${secret.length === 1 ? 'holds' : 'hold'} secrets and ${secret.length === 1 ? 'is' : 'are'} staged. Commit anyway? ${secret.length === 1 ? 'It' : 'They'} can end up on GitHub. Cancel, then press − to unstage.`))) return
     const ok = await act('commit', () => api.gitCommit(projectId, message.trim()), 'Committed.')
     if (ok) {
       markDone('committed')
