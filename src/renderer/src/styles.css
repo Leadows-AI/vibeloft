@@ -1302,6 +1302,22 @@ textarea.input {
   /* Repo pages usually assume a white page. */
   background: #fff;
 }
+/* One-click agent tasks (Architecture): the button, with the Claude Code / Codex switch beside it. */
+.arch-task {
+  flex-wrap: wrap;
+}
+.arch-howto .arch-task {
+  margin-top: 4px;
+}
+.arch-blank {
+  margin-top: 10px;
+}
+.arch-prompt-details {
+  margin-top: 12px;
+}
+.arch-prompt-details summary {
+  cursor: pointer;
+}
 /* The diagram editor (Chizmo) takes the whole tab, below its toolbar. */
 .arch-diagram {
   flex: 1;

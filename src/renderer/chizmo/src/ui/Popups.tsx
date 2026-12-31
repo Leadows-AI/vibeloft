@@ -116,7 +116,7 @@ export const SHORTCUTS: [string, string][] = ([
   ['Undo / redo', `${mod}Z  /  ${mod}Y`], ['Copy, cut, paste', `${mod}C  ${mod}X  ${mod}V`], ['Duplicate', `${mod}D`],
   ['Delete', 'Del or Backspace'], ['Rename', 'Enter or double-click'], ['Next connected box', 'Tab (Esc first to move on to the panel)'], ['Move a little / more', 'Arrows  /  Shift+arrows'],
   ['Select all', `${mod}A`], ['Group / ungroup', `${mod}G  /  ${mod}Shift+G`], ['Save / save as', `${mod}S  /  ${mod}Shift+S`], ['Open', `${mod}O`],
-  ['Present', 'P'], ['Fit to screen', 'F'], ['Arrange neatly', 'L'], ['Zoom', `+  −  or ${mod}scroll`], ['Pan', 'Space+drag or scroll'], ['Drag without snapping', 'Alt+drag'],
+  ['Present', 'P'], ['Fit to screen', 'F'], ['Zoom to 100%', '0'], ['Hand tool (drag to move around)', 'H'], ['Arrange neatly', 'L'], ['Zoom', `+  −  or ${mod}scroll`], ['Pan', 'Space+drag or scroll'], ['Drag without snapping', 'Alt+drag'],
   // Inside Vibeloft there is no Save or Open: every change goes to the repository.
 ] as [string, string][]).filter(([name]) => !embedded || (name !== 'Open' && !name.startsWith('Save')))
 

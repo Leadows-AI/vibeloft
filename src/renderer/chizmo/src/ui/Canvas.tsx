@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { addBox, addNext, canvas, fit, reveal, toWorld, useUi, zoomAt } from '../actions'
+import { Navigator } from './Navigator'
 import { embedded } from '../mode'
 import { categoryOf, kindOf } from '../categories'
 import { depthOf, GROUP_HEAD, isGroup, isTable, routes, shapeOf, sizeFor, tableSize, type Side } from '../geometry'
@@ -56,6 +57,7 @@ export function Canvas() {
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number }>()
   const [rubber, setRubber] = useState<{ from: Point; to: Point; over?: string }>()
   const [guides, setGuides] = useState<{ x?: number; y?: number }>({})
+  const hand = useUi(s => s.hand)
   const [space, setSpace] = useState(false)
   // In a sequence diagram: the lifeline under the pointer, and how far down it.
   const [lane, setLane] = useState<{ id: string; y: number }>()
@@ -124,7 +126,7 @@ export function Canvas() {
     const p = toWorld(e.clientX, e.clientY)
     const target = e.target as Element
     const pan = () => { drag.current = { mode: 'pan', x: e.clientX, y: e.clientY, vx: st.view.x, vy: st.view.y } }
-    if (e.button === 1 || space) { e.preventDefault(); return pan() }
+    if (e.button === 1 || space || useUi.getState().hand) { e.preventDefault(); return pan() }
 
     const handle = target.closest('[data-lane]')
     if (handle) { drag.current = { mode: 'message', from: handle.getAttribute('data-lane')!, y: Number(handle.getAttribute('data-y')) }; return }
@@ -321,7 +323,8 @@ export function Canvas() {
 
   return (
     <div className="stage">
-      <svg ref={svg} className={`canvas${space ? ' panning' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up}
+      <Navigator />
+      <svg ref={svg} className={`canvas${space || hand ? ' panning' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up}
         onPointerCancel={e => { pointers.current.delete(e.pointerId); stop(true) }} onPointerLeave={() => { if (!drag.current) { setHover(undefined); setLane(undefined) } }}
         onDoubleClick={doubleClick} onContextMenu={context} role="application" aria-label="Drawing area" style={{ background: theme.bg }}>
         <defs>

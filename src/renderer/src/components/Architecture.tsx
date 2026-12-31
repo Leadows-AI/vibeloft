@@ -3,6 +3,7 @@ import { Icon } from '../icons'
 import type { AppCtx } from '../App'
 import { remember, remembered } from '../prefs'
 import { api, Empty, relTime } from '../ui'
+import { ArchTaskButton, archPrompt } from './ArchAgent'
 import { ArchDiagram, useHasDiagram } from './ArchDiagram'
 import { Markdown } from './Markdown'
 
@@ -83,7 +84,7 @@ export function Architecture({ ctx, projectId }: { ctx: AppCtx; projectId: strin
     return (
       <div>
         <div className="toolbar">{switcher}</div>
-        <CreateWithClaudeCode />
+        <CreateWithClaudeCode projectId={projectId} hasFolder={hasFolder} />
       </div>
     )
   }
@@ -95,6 +96,7 @@ export function Architecture({ ctx, projectId }: { ctx: AppCtx; projectId: strin
           {switcher}
           <p className="muted small mono">{repoDoc.rel}</p>
           <div className="grow" />
+          <ArchTaskButton projectId={projectId} task="repage" icon={<Icon name="sparkle" size={14} />} label={(a) => `Update with ${a}`} title="The agent reads the code and updates docs/architecture.html" />
           <label className="row gap-s small" title="Let the page run its own scripts (for example to draw diagrams). It still can't reach Vibeloft or your files.">
             <input
               type="checkbox"
@@ -108,7 +110,7 @@ export function Architecture({ ctx, projectId }: { ctx: AppCtx; projectId: strin
           </label>
         </div>
         <SourceNote>
-          Showing <code>{repoDoc.rel}</code> from this project’s repository ({p.localPath}). Edit that file, or ask Claude Code in the Terminal tab to update it, and
+          Showing <code>{repoDoc.rel}</code> from this project’s repository ({p.localPath}). Edit that file, or press <b>Update with</b> above to have your coding agent bring it up to date, and
           this view updates.{p.architecture && <> The overview Vibeloft generated earlier is under <b>Generated overview</b>.</>}
         </SourceNote>
         {'tooLarge' in repoDoc ? (
@@ -142,11 +144,11 @@ export function Architecture({ ctx, projectId }: { ctx: AppCtx; projectId: strin
   }
 
   // No doc of either kind: how to have Claude Code write one.
-  if (!p.architecture && !editing) return <CreateWithClaudeCode />
+  if (!p.architecture && !editing) return <CreateWithClaudeCode projectId={projectId} hasFolder={hasFolder} />
 
   return (
     <div>
-      {!hasFolder && !editing && <CreateWithClaudeCode compact />}
+      {!hasFolder && !editing && <CreateWithClaudeCode projectId={projectId} hasFolder={hasFolder} compact />}
       <div className="toolbar">
         {!editing && switcher}
         <p className="muted">{p.architectureUpdatedAt ? `Generated ${relTime(p.architectureUpdatedAt)}` : ''}</p>
@@ -200,42 +202,28 @@ export function Architecture({ ctx, projectId }: { ctx: AppCtx; projectId: strin
   )
 }
 
-/** What to ask Claude Code for, so the page works in the sandboxed view with scripts off. */
-const ARCH_DOC_PROMPT =
-  'Read this repository and write docs/architecture.html: a single self-contained HTML page explaining the architecture to a developer new to the project. ' +
-  'Cover what the app does, the tech stack, how the code is organised (main folders and what they hold), a diagram of the main parts and how they talk to each other, ' +
-  'the data model, and two or three key flows. Put all CSS inline in a <style> tag, draw diagrams as inline <svg> (no JavaScript, no external images, fonts or CDNs), ' +
-  'and use a clean, readable layout on a white background. Only create or overwrite docs/architecture.html; do not change any other file.'
-
-/** How to create docs/architecture.html with Claude Code, in the project's Terminal tab. */
-function CreateWithClaudeCode({ compact }: { compact?: boolean }): ReactNode {
-  const [copied, setCopied] = useState(false)
-  const copy = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(ARCH_DOC_PROMPT)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      /* clipboard unavailable: the prompt is on screen to select */
-    }
-  }
-  const openTerminal = (): void => void window.dispatchEvent(new CustomEvent('vibeloft:goto-tab', { detail: { tab: 'terminal' } }))
+/** docs/architecture.html, written by the coding agent in one click. Without a project folder there is nothing to write into. */
+function CreateWithClaudeCode({ projectId, hasFolder, compact }: { projectId: string; hasFolder: boolean; compact?: boolean }): ReactNode {
   return (
     <div className={`card arch-howto ${compact ? 'compact' : ''}`}>
-      <h3>{compact ? 'Create an architecture page with Claude Code' : 'No architecture document yet'}</h3>
-      <p className="muted small">
-        This tab shows <code>docs/architecture.html</code> from the project’s repository. To create it, open the <b>Terminal</b> tab, start Claude Code and send it
-        this prompt. It appears here as soon as Claude Code saves the file; commit it to share it with your team.
-      </p>
-      <pre className="arch-prompt mono small">{ARCH_DOC_PROMPT}</pre>
-      <div className="row gap-s">
-        <button className="btn primary" onClick={copy}>
-          <Icon name={copied ? 'check' : 'copy'} size={14} /> {copied ? 'Copied' : 'Copy prompt'}
-        </button>
-        <button className="btn" onClick={openTerminal}>
-          <Icon name="terminal" size={14} /> Open Terminal
-        </button>
-      </div>
+      <h3>{compact ? 'Write an architecture page' : 'No architecture document yet'}</h3>
+      {hasFolder ? (
+        <>
+          <p className="muted small">
+            Your coding agent reads the repository and writes <code>docs/architecture.html</code>, a page that explains the project to someone new. It appears here as
+            soon as the file is saved; commit it to share it with your team.
+          </p>
+          <ArchTaskButton projectId={projectId} task="page" primary icon={<Icon name="terminal" size={14} />} label={(a) => `Write with ${a}`} />
+          <details className="arch-prompt-details">
+            <summary className="muted small">What the agent is asked</summary>
+            <pre className="arch-prompt mono small">{archPrompt('page')}</pre>
+          </details>
+        </>
+      ) : (
+        <p className="muted small">
+          Set this project’s folder (<b>Edit project</b>) and your coding agent can write an architecture page and diagram from the code.
+        </p>
+      )}
     </div>
   )
 }

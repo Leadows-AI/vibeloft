@@ -37,6 +37,10 @@ interface UiState {
   quick?: Quick
   tab: 'properties' | 'text' | 'ai'
   panel: boolean
+  /** The hand tool: dragging anywhere moves the view instead of selecting. */
+  hand: boolean
+  /** The overview of the whole drawing, in the corner. */
+  minimap: boolean
   set(change: Partial<Omit<UiState, 'set'>>): void
 }
 
@@ -56,6 +60,8 @@ export const useUi = create<UiState>()(set => ({
   // Inside Vibeloft the canvas starts wide: Vibeloft's own sidebar and file tree already take room.
   panel: !embedded && (typeof innerWidth === 'undefined' || innerWidth > 1000),
   present: false,
+  hand: false,
+  minimap: true,
   set: change => set(change),
 }))
 
@@ -91,6 +97,16 @@ export function zoomAt(factor: number, clientX?: number, clientY?: number) {
   const py = (clientY ?? r.top + r.height / 2) - r.top
   const k = Math.max(0.15, Math.min(3, view.k * factor))
   setView({ k, x: px - ((px - view.x) / view.k) * k, y: py - ((py - view.y) / view.k) * k })
+}
+
+/** Zooms to a scale, about the centre of the drawing area. */
+export const zoomTo = (k: number) => zoomAt(k / s().view.k)
+
+/** Puts a drawing point in the middle of the drawing area, keeping the zoom. */
+export function centreOn(x: number, y: number) {
+  const r = rect()
+  const { view, setView } = s()
+  setView({ ...view, x: r.width / 2 - x * view.k, y: r.height / 2 - y * view.k })
 }
 
 /** Scrolls just enough to show a box. */

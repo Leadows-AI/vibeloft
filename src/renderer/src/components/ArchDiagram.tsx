@@ -1,16 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { instructions } from '../../chizmo/src/guide'
 import type { FromHost, ToHost } from '../../chizmo/src/embed'
 import { Icon } from '../icons'
 import { api } from '../ui'
+import { ArchTaskButton, DIAGRAM, DIAGRAM_TEXT, FORMAT } from './ArchAgent'
 
-// The diagram lives in the repository, so the team shares it and Claude Code can edit it:
-// the project file keeps the layout, the text file is what Claude Code reads and writes.
-export const DIAGRAM = 'docs/architecture.chizmo'
-export const DIAGRAM_TEXT = 'docs/architecture.chizmo.txt'
-const FORMAT = 'docs/chizmo-format.txt'
-
-const terminals = (): Promise<typeof import('../termStore')> => import('../termStore')
+// The diagram lives in the repository, so the team shares it and the coding agent can edit it:
+// the project file keeps the layout, the text file is what the agent reads and writes.
 // Same origin (the frame is one of Vibeloft's own pages). An opaque origin can't be named.
 const target = (): string => (location.origin === 'null' ? '*' : location.origin)
 
@@ -36,28 +31,6 @@ const isText = (r: Read): r is Known => typeof r === 'object'
 async function put(projectId: string, rel: string, text: string, base: Known | null): Promise<number> {
   if (!base) await api.createEntry(projectId, rel, 'file') // throws if someone else created it
   return api.writeFile(projectId, rel, text, base ? base.modified : -1)
-}
-
-const DRAW_PROMPT =
-  `Read ${FORMAT}, which describes the Chizmo diagram text format. Then read this repository (the readme, the build and deployment files, the entry points, ` +
-  `and the settings that name databases, queues and outside services) and write ${DIAGRAM_TEXT}: an architecture diagram of the system in that format, ` +
-  `with only the diagram lines. Use views (the 4+1 view model) only if the system is large enough to need them. Draw what is there, not what such a project ` +
-  `usually has. Only create or change ${DIAGRAM_TEXT}. When you are done, say in one or two lines what you were unsure of.`
-
-const UPDATE_PROMPT =
-  `${DIAGRAM_TEXT} is the architecture diagram of this repository, in the Chizmo text format described in ${FORMAT}. Read the code and update the diagram ` +
-  `so it matches what is there now. Keep the names of the boxes that still exist, so their places in the drawing are kept. Only change ${DIAGRAM_TEXT}. ` +
-  `When you are done, list in a few lines what you added, removed or were unsure of.`
-
-/** Hands the diagram to Claude Code in a new Terminal tab, with the format guide next to it. */
-async function askClaude(projectId: string, update: boolean): Promise<void> {
-  const guide = await readText(projectId, FORMAT)
-  const text = instructions()
-  if (guide === 'missing') await put(projectId, FORMAT, text, null)
-  else if (isText(guide) && guide.text !== text) await api.writeFile(projectId, FORMAT, text, -1)
-  const t = await terminals()
-  await t.openAgentTask(projectId, { title: update ? 'Claude Code (diagram)' : 'Claude Code (draw)', prompt: update ? UPDATE_PROMPT : DRAW_PROMPT, plan: false, agent: 'claude' })
-  window.dispatchEvent(new CustomEvent('vibeloft:goto-tab', { detail: { tab: 'terminal' } }))
 }
 
 /** True when the project has a diagram (either file), null while looking. Follows the files on disk. */
@@ -92,7 +65,6 @@ export function ArchDiagram(props: { projectId: string; theme: 'light' | 'dark';
   // Nothing could be read: the editor is replaced by this message, so nothing is written over the files.
   const [broken, setBroken] = useState<string | null>(null)
   const [reloads, setReloads] = useState(0)
-  const [asking, setAsking] = useState(false)
   // What the repository holds as far as we know (null: no file). Writes only replace what is known.
   const known = useRef<{ text: Known | null; file: Known | null }>({ text: null, file: null })
   // Writes wait until the editor shows what the files hold.
@@ -239,17 +211,6 @@ export function ArchDiagram(props: { projectId: string; theme: 'light' | 'dark';
 
   useEffect(() => send({ type: 'chizmo:theme', theme }), [theme])
 
-  const ask = async (update: boolean): Promise<void> => {
-    setAsking(true)
-    try {
-      await askClaude(projectId, update)
-    } catch (e) {
-      say((e as Error).message, true)
-    } finally {
-      if (live.current) setAsking(false)
-    }
-  }
-
   if (!open) {
     return (
       <div className="arch-diagram">
@@ -257,23 +218,18 @@ export function ArchDiagram(props: { projectId: string; theme: 'light' | 'dark';
         <div className="card arch-howto">
           <h3>Draw this project’s architecture</h3>
           <p className="muted">
-            Claude Code reads the repository and describes the system in a short text file. Vibeloft draws it here as a diagram you can move, edit, arrange,
+            Your coding agent reads the repository and describes the system in a short text file. Vibeloft draws it here as a diagram you can move, edit, arrange,
             present and export.
           </p>
           <p className="muted small">
             The diagram is kept in <code>{DIAGRAM}</code> with its text in <code>{DIAGRAM_TEXT}</code>, and Claude Code gets the format from{' '}
-            <code>{FORMAT}</code>. Commit them and your team sees the same diagram; when the code changes, ask Claude Code to update it and the boxes you placed
+            <code>{FORMAT}</code>. Commit them and your team sees the same diagram; when the code changes, ask the agent to update it and the boxes you placed
             stay where they are.
           </p>
-          <div className="row gap-s">
-            <button className="btn primary" disabled={asking} onClick={() => void ask(false)}>
-              <Icon name="terminal" size={14} /> Draw with Claude Code
-            </button>
-            <button className="btn" onClick={() => setBlank(true)}>
-              <Icon name="plus" size={14} /> Start blank
-            </button>
-          </div>
-          {status?.bad && <div className="notice bad">{status.text}</div>}
+          <ArchTaskButton projectId={projectId} task="draw" primary icon={<Icon name="terminal" size={14} />} label={(a) => `Draw with ${a}`} />
+          <button className="btn arch-blank" onClick={() => setBlank(true)}>
+            <Icon name="plus" size={14} /> Or start a blank diagram
+          </button>
         </div>
       </div>
     )
@@ -287,9 +243,14 @@ export function ArchDiagram(props: { projectId: string; theme: 'light' | 'dark';
           {status?.text ?? (props.exists ? DIAGRAM : 'New diagram: saved to the repository when you change it')}
         </p>
         <div className="grow" />
-        <button className="btn" disabled={asking || !props.exists} onClick={() => void ask(true)} title="Claude Code reads the code and updates the diagram's text; your layout is kept">
-          <Icon name="sparkle" size={14} /> Update with Claude Code
-        </button>
+        <ArchTaskButton
+          projectId={projectId}
+          task="redraw"
+          disabled={!props.exists}
+          icon={<Icon name="sparkle" size={14} />}
+          label={(a) => `Update with ${a}`}
+          title="The agent reads the code and updates the diagram's text; your layout is kept"
+        />
       </div>
       {broken ? (
         <div className="card arch-howto">
