@@ -81,7 +81,7 @@ export function HelpPanel(props: {
   }
 
   const checklist: { label: string; done: boolean; hint: string }[] = [
-    { label: 'Add a project', done: db.projects.length > 0, hint: 'Click New Project next to Projects in the sidebar.' },
+    { label: 'Add a project', done: db.projects.length > 0, hint: 'Click New project next to Projects in the sidebar.' },
     { label: 'Take a tour', done: progress.has('tourTaken'), hint: 'Pick one under Guided tours above.' },
     { label: 'Start Claude Code', done: progress.has('claudeStarted'), hint: 'Open a project and click New conversation in its Terminal tab.' },
     { label: 'Send Claude a prompt', done: progress.has('promptSent'), hint: 'Type in the terminal, or click a quick prompt.' },
@@ -178,10 +178,19 @@ export function HelpPanel(props: {
           ))}
         </section>
 
+        {here.length > 0 && (
+          <section>
+            <h4>On this screen</h4>
+            {here.map(topicView)}
+          </section>
+        )}
+
         <LearnSection ctx={props.ctx} projectId={props.projectId} startTour={props.startTour} openTopic={openTopic} onPractice={props.onPractice} />
 
-        <section>
-          <h4>Guided tours</h4>
+        <details className="help-fold">
+          <summary>
+            <h4>Guided tours</h4>
+          </summary>
           <div className="help-tours">
             {(Object.keys(TOURS) as TourId[]).map((id) => (
               <button key={id} className="help-tour" onClick={() => props.startTour(id)}>
@@ -190,20 +199,21 @@ export function HelpPanel(props: {
               </button>
             ))}
           </div>
-        </section>
+        </details>
 
-        {here.length > 0 && (
-          <section>
-            <h4>On this screen</h4>
-            {here.map(topicView)}
-          </section>
-        )}
 
         <section id="help-all">
           <h4>All topics</h4>
           <input className="input help-search" placeholder="Search help…" value={search} onChange={(e) => setSearch(e.target.value)} />
           {search.trim() && found.length === 0 && <p className="muted small">Nothing found. Try asking above in your own words.</p>}
-          {(search.trim() ? found : TOPICS.filter((t) => !here.includes(t))).map(topicView)}
+          {search.trim() ? (
+            found.map(topicView)
+          ) : (
+            <details className="help-fold" open={!!open && !here.some((t) => t.id === open)}>
+              <summary className="muted small">Browse all {TOPICS.length - here.length} topics</summary>
+              {TOPICS.filter((t) => !here.includes(t)).map(topicView)}
+            </details>
+          )}
         </section>
 
         <GlossarySection focus={props.term} />

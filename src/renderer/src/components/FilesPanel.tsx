@@ -7,7 +7,7 @@ import { monaco, monoOptions, setEditorTheme } from '../monaco'
 import { takeRequests } from '../filesBridge'
 import { canFormat, formatCode, projectPrettier, resetPrettierConfig } from '../prettier'
 import { addSubproject, projectAt } from '../subproject'
-import { api, confirmed, Field, Modal } from '../ui'
+import { api, confirmed, Field, Modal, NoFolder } from '../ui'
 import type { AskClaude, ProjectTab } from './ProjectView'
 import { Markdown } from './Markdown'
 import { QuickOpen } from './QuickOpen'
@@ -557,10 +557,7 @@ export function FilesPanel(props: { ctx: AppCtx; projectId: string; ask: AskClau
 
   if (!project.localPath) {
     return (
-      <div className="empty">
-        <h3>No local folder</h3>
-        <p>Edit the project and choose its folder to browse its files.</p>
-      </div>
+<NoFolder ctx={ctx} project={project} text="Choose the folder with this project’s code to browse its files." />
     )
   }
 

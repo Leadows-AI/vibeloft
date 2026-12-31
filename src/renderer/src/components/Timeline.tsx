@@ -22,14 +22,14 @@ export function ProjectTimeline({ ctx, projectId }: { ctx: AppCtx; projectId: st
   return (
     <div>
       <div className="toolbar">
-        <p className="muted">Delivery milestones. Link features and bugs to a milestone to track its progress.</p>
+        <p className="muted">Dates you’ve promised the customer. Link features and bugs to a delivery to track its progress; deliveries sync with GitHub milestones.</p>
         <div className="grow" />
         <button className="btn primary" onClick={() => setEditing(blank())}>
-          <Icon name="plus" size={15} /> Milestone
+          <Icon name="plus" size={15} /> Delivery
         </button>
       </div>
       {list.length === 0 ? (
-        <Empty title="No milestones yet" text="Add the delivery dates you've agreed with the customer." />
+        <Empty title="No deliveries yet" text="Add the delivery dates you've agreed with the customer." />
       ) : (
         <div className="timeline">
           {list.map((m) => {
@@ -51,6 +51,16 @@ export function ProjectTimeline({ ctx, projectId }: { ctx: AppCtx; projectId: st
                   <div className="progress">
                     <div style={{ width: `${pct}%` }} />
                   </div>
+                  {items.length > 0 && (
+                    <ul className="milestone-items">
+                      {items.slice(0, 6).map((w) => (
+                        <li key={w.id} className={w.status === 'done' ? 'done' : ''}>
+                          {w.status === 'done' && <Icon name="check" size={11} />} {w.kind === 'bug' ? 'Bug' : 'Feature'}: {w.title}
+                        </li>
+                      ))}
+                      {items.length > 6 && <li className="muted">and {items.length - 6} more</li>}
+                    </ul>
+                  )}
                   {m.notes && <p className="small">{m.notes}</p>}
                 </div>
               </button>
@@ -128,7 +138,7 @@ function MilestoneForm(props: { ctx: AppCtx; milestone: Milestone; onClose: () =
   const set = <K extends keyof Milestone>(k: K, v: Milestone[K]): void => setM((x) => ({ ...x, [k]: v }))
   return (
     <Modal
-      title={isNew ? 'New milestone' : 'Milestone'}
+      title={isNew ? 'New delivery' : 'Delivery'}
       onClose={props.onClose}
       footer={
         <>

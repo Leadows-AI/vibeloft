@@ -4,7 +4,7 @@ import { AppTools } from './AppTools'
 import { Icon } from '../icons'
 import type { ProjectKind, RepoInfo } from '../../../shared/types'
 import type { AppCtx } from '../App'
-import { api, customerName, dueLabel, Empty, fmtDate, KindBadge, projectStats, relTime } from '../ui'
+import { api, customerName, daysUntil, dueLabel, Empty, fmtDate, KindBadge, projectStats, relTime } from '../ui'
 
 export function Dashboard({ ctx }: { ctx: AppCtx }): ReactNode {
   const { db, go } = ctx
@@ -27,12 +27,13 @@ export function Dashboard({ ctx }: { ctx: AppCtx }): ReactNode {
   const totals = useMemo(() => {
     const active = db.projects.filter((p) => p.status === 'active' && !p.archivedAt)
     const open = db.workItems.filter((w) => w.status !== 'done' && !archived.has(w.projectId))
-    const soon = db.milestones.filter((m) => m.status !== 'delivered' && !archived.has(m.projectId) && dueLabel(m.dueDate).tone !== 'ok')
+    const pending = db.milestones.filter((m) => m.status !== 'delivered' && !archived.has(m.projectId))
     return {
       active: active.length,
       bugs: open.filter((w) => w.kind === 'bug').length,
       building: open.filter((w) => w.kind === 'feature' && (w.status === 'in_progress' || w.status === 'review')).length,
-      soon: soon.length
+      overdue: pending.filter((m) => daysUntil(m.dueDate) < 0).length,
+      soon: pending.filter((m) => { const d = daysUntil(m.dueDate); return d >= 0 && d <= 7 }).length
     }
   }, [db])
 
@@ -46,7 +47,7 @@ export function Dashboard({ ctx }: { ctx: AppCtx }): ReactNode {
       <div className="page">
         <Empty
           title="Welcome to Vibeloft"
-          text="Add your first project: pick a folder on this computer or clone a repository from GitHub. The studio detects whether it's a web or React Native app and reads its tech stack."
+          text="Add your first project: pick a folder on this computer or clone a repository from GitHub. Vibeloft detects whether it's a web or React Native app and reads its tech stack."
           action={
             <button className="btn primary" onClick={ctx.newProject}>
               Add a project
@@ -76,13 +77,17 @@ export function Dashboard({ ctx }: { ctx: AppCtx }): ReactNode {
         <Tile label="Active projects" value={totals.active} />
         <Tile label="Open bugs" value={totals.bugs} tone={totals.bugs > 0 ? 'bad' : undefined} />
         <Tile label="Features in progress" value={totals.building} />
-        <Tile label="Deliveries due ≤ 7 days" value={totals.soon} tone={totals.soon > 0 ? 'warn' : undefined} />
+        {totals.overdue > 0 ? (
+          <Tile label={`Overdue deliver${totals.overdue === 1 ? 'y' : 'ies'}${totals.soon ? ` · ${totals.soon} more due this week` : ''}`} value={totals.overdue} tone="bad" onClick={() => go({ view: 'timeline' })} />
+        ) : (
+          <Tile label="Deliveries due this week" value={totals.soon} tone={totals.soon > 0 ? 'warn' : undefined} onClick={() => go({ view: 'timeline' })} />
+        )}
       </section>
 
       {upcoming.length > 0 && (
         <section className="card">
           <div className="card-head">
-            <h3>Upcoming deliveries</h3>
+            <h2 className="h3">Deliveries</h2>
             <button className="link" onClick={() => go({ view: 'timeline' })}>
               View all →
             </button>
@@ -162,11 +167,18 @@ export function Dashboard({ ctx }: { ctx: AppCtx }): ReactNode {
               <div className="stats">
                 <Stat label="Bugs" value={s.openBugs} tone={s.criticalBugs > 0 ? 'bad' : undefined} />
                 <Stat label="Features" value={s.openFeatures} />
-                <Stat label="Building" value={s.featuresInProgress} />
+                <Stat label="In progress" value={s.featuresInProgress} />
               </div>
-              <div className="progress" title={`${progress}% of items done`}>
-                <div style={{ width: `${progress}%` }} />
-              </div>
+              {s.totalItems > 0 && (
+                <div className="progress-row">
+                  <div className="progress" aria-hidden="true">
+                    <div style={{ width: `${progress}%` }} />
+                  </div>
+                  <span className="muted small">
+                    {s.doneItems} of {s.totalItems} done
+                  </span>
+                </div>
+              )}
               <div className="project-card-foot">
                 {s.nextMilestone && due ? (
                   <span className={`pill ${due.tone}`} title={s.nextMilestone.title}>
@@ -187,12 +199,19 @@ export function Dashboard({ ctx }: { ctx: AppCtx }): ReactNode {
   )
 }
 
-function Tile(props: { label: string; value: number; tone?: 'bad' | 'warn' }): ReactNode {
-  return (
-    <div className="tile">
+function Tile(props: { label: string; value: number; tone?: 'bad' | 'warn'; onClick?: () => void }): ReactNode {
+  const body = (
+    <>
       <div className={`tile-value ${props.tone ?? ''}`}>{props.value}</div>
       <div className="tile-label">{props.label}</div>
-    </div>
+    </>
+  )
+  return props.onClick ? (
+    <button className="tile clickable" onClick={props.onClick}>
+      {body}
+    </button>
+  ) : (
+    <div className="tile">{body}</div>
   )
 }
 

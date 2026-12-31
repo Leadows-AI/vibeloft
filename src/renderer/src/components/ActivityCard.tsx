@@ -105,7 +105,7 @@ export function ActivityCard(props: { projectId: string; onOpenGit: () => void }
           ))}
         </div>
       )}
-      <p className="muted small activity-note">Commits from everyone on the repo; Claude conversations from this computer, at Anthropic’s API prices.</p>
+      <p className="muted small activity-note">Commits from everyone on the repo, and Claude conversations from this computer.</p>
     </section>
   )
 }

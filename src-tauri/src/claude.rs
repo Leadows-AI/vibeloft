@@ -24,7 +24,7 @@ pub fn handle(ch: &str, a: &Args) -> Option<Res> {
         "arch:generate" => generate_architecture(&a.s(0)).map(|_| store::load()),
         "arch:export" => export_architecture(&a.s(0)).map(Value::String),
         "report:summary" => report_summary(&a.s(0)).map(Value::String),
-        "git:commitMessage" => commit_message(&a.s(0)).map(Value::String),
+        "git:commitMessage" => commit_message(&a.s(0), a.b(1)).map(Value::String),
         _ => return None,
     })
 }
@@ -176,11 +176,11 @@ pub fn export_architecture(project_id: &str) -> Result<String, String> {
 }
 
 /// Ask Claude for a commit message describing the staged changes (.env files are never included).
-pub fn commit_message(project_id: &str) -> Result<String, String> {
+pub fn commit_message(project_id: &str, all: bool) -> Result<String, String> {
     require_repo(project_id)?;
-    let diff = crate::gitops::staged_diff(project_id, 24_000)?;
+    let diff = crate::gitops::staged_diff(project_id, 24_000, all)?;
     if diff.trim().is_empty() {
-        return Err("Stage some changes first, then Claude can describe them.".into());
+        return Err((if all { "There are no changes to commit." } else { "Stage some changes first, then Claude can describe them." }).into());
     }
     let text = one_shot(
         &format!(

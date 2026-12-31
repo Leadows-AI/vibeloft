@@ -125,6 +125,10 @@ export function ClaudeAccessCard({ projectId }: { projectId: string }): ReactNod
             </div>
           )
         })}
+      </dl>
+      <details className="access-advanced">
+        <summary>Tools, hooks and other settings</summary>
+      <dl className="details access-details">
         <div className="access-row">
           <dt>
             Tools (<Term id="mcp">MCP</Term>)
@@ -175,6 +179,7 @@ export function ClaudeAccessCard({ projectId }: { projectId: string }): ReactNod
           </div>
         )}
       </dl>
+      </details>
 
       <div className="row gap-s wrap access-actions">
         {projectFile?.exists && (

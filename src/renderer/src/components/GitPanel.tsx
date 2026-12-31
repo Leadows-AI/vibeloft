@@ -4,7 +4,7 @@ import type { GitCommit, GitFileChange, GitStatus } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import { monaco, monoOptions, setEditorTheme } from '../monaco'
 import { markDone } from '../help/progress'
-import { api, confirmed, relTime } from '../ui'
+import { api, confirmed, relTime, NoFolder } from '../ui'
 import { requestOpen } from '../filesBridge'
 import type { ProjectTab } from './ProjectView'
 import { RepoPicker, onRepoPicked } from './RepoPicker'
@@ -222,9 +222,14 @@ export function GitPanel(props: { ctx: AppCtx; projectId: string; goTab: (t: Pro
     if (!message.trim()) return setNotice({ tone: 'warn', text: 'Write a commit message first (or let Claude write one).' })
     if (staged.length === 0) {
       if (changes.length === 0) return
-      if (!(await confirmed(`Nothing is staged. Stage all ${changes.length} changed file${changes.length === 1 ? '' : 's'} and commit them?`))) return
+      const plain = changes.filter((f) => !f.secret).length
+      if (plain === 0) return setNotice({ tone: 'warn', text: 'Only secret files changed. Stage one yourself if it really belongs in git.' })
+      const left = changes.length - plain
+      if (!(await confirmed(`Nothing is staged. Stage all ${plain} changed file${plain === 1 ? '' : 's'} and commit them?${left ? ` ${left} secret file${left === 1 ? ' stays' : 's stay'} out.` : ''}`))) return
       if (!(await act('stage', () => api.gitStageAll(projectId)))) return
     }
+    const secret = staged.filter((f) => f.secret).map((f) => f.path)
+    if (secret.length && !(await confirmed(`${secret.join(', ')} ${secret.length === 1 ? 'holds' : 'hold'} secrets and ${secret.length === 1 ? 'is' : 'are'} staged. Commit anyway? ${secret.length === 1 ? 'It' : 'They'} can end up on GitHub. Cancel, then press − to unstage.`))) return
     const ok = await act('commit', () => api.gitCommit(projectId, message.trim()), 'Committed.')
     if (ok) {
       markDone('committed')
@@ -234,15 +239,11 @@ export function GitPanel(props: { ctx: AppCtx; projectId: string; goTab: (t: Pro
   }
 
   async function writeMessage(): Promise<void> {
-    if (staged.length === 0 && changes.length > 0) {
-      if (!(await confirmed('Claude describes staged changes. Stage all changes now?'))) return
-      await api.gitStageAll(projectId)
-      await refresh()
-    }
     setBusy('message')
     setNotice(null)
     try {
-      setMessage(await api.gitCommitMessage(projectId))
+      // Nothing staged: describe every change (secrets left out) without staging anything.
+      setMessage(await api.gitCommitMessage(projectId, staged.length === 0))
     } catch (e) {
       setNotice({ tone: 'bad', text: errText(e) })
     } finally {
@@ -353,10 +354,7 @@ Vibeloft switches to ${mi.defaultBranch}, brings it up to date, and merges your 
   // ---------- render ----------
   if (!project.localPath) {
     return (
-      <div className="empty">
-        <h3>No local folder</h3>
-        <p>Edit the project and choose its folder to use source control.</p>
-      </div>
+<NoFolder ctx={ctx} project={project} text="Choose the folder with this project’s code to see its changes, commit and push." />
     )
   }
   if (st && !st.isRepo) {
@@ -378,6 +376,11 @@ Vibeloft switches to ${mi.defaultBranch}, brings it up to date, and merges your 
     return (
       <div key={`${isStaged}-${f.path}`} className={`git-file ${on ? 'on' : ''}`} onClick={() => setSelected({ path: f.path, staged: isStaged })} title={f.path}>
         <span className="tree-name">
+          {f.secret && (
+            <span className="git-secret" title="Holds secrets. Commit all and Stage all leave it out; add it to .gitignore.">
+              <Icon name="lock" size={12} /> secret
+            </span>
+          )}
           {f.path.slice(slash + 1)}
           <span className="tree-path">{slash > 0 ? f.path.slice(0, slash) : ''}</span>
         </span>
@@ -397,7 +400,14 @@ Vibeloft switches to ${mi.defaultBranch}, brings it up to date, and merges your 
               −
             </button>
           ) : (
-            <button className="icon-btn" title="Stage" onClick={() => act('stage', () => api.gitStage(projectId, [f.path]))}>
+            <button
+              className="icon-btn"
+              title={f.secret ? 'Stage this secrets file (it would be committed)' : 'Stage'}
+              onClick={async () => {
+                if (f.secret && !(await confirmed(`${f.path} holds secrets. Stage it anyway? It will be committed and can end up on GitHub.`))) return
+                act('stage', () => api.gitStage(projectId, [f.path]))
+              }}
+            >
               <Icon name="plus" size={15} />
             </button>
           )}

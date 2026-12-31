@@ -28,7 +28,7 @@ import {
   openSessionIds
 } from '../termStore'
 import { agentCommand, agentName, codexReady, CONTINUED, conversationToContinue, linkedFolders, type ClaudeStart } from '../agentStart'
-import { api, confirmed } from '../ui'
+import { api, confirmed, NoFolder } from '../ui'
 import type { ProjectTab } from './ProjectView'
 import { LinkBanner } from './LinkedProjects'
 import { addDirFlags } from '../links'
@@ -320,10 +320,7 @@ export function TerminalPanel({ ctx, projectId, goTab }: { ctx: AppCtx; projectI
 
   if (!project.localPath) {
     return (
-      <div className="empty">
-        <h3>No local folder</h3>
-        <p>Terminals open in the project's folder. Edit the project and choose its folder first.</p>
-      </div>
+<NoFolder ctx={ctx} project={project} text="Terminals and Claude Code open in the project’s folder. Choose the folder with its code first." />
     )
   }
 

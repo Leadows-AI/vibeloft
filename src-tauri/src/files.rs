@@ -202,7 +202,7 @@ fn is_tracked(root: &Path, rel: &str) -> bool {
     git(root, &["ls-files", "--", rel]).is_ok_and(|o| !o.trim().is_empty())
 }
 
-static EXAMPLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)example|sample|template|defaults?").unwrap());
+pub static EXAMPLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)example|sample|template|defaults?").unwrap());
 
 pub fn env_files(project_id: &str) -> Res {
     let root = root(project_id)?;

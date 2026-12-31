@@ -165,6 +165,7 @@ export function SettingsView({ ctx }: { ctx: AppCtx }): ReactNode {
       </nav>
 
       <div className="settings-panel">
+        <h2 className="sr-only">{TABS.find((t) => t.id === tab)?.label}</h2>
         {tab === 'appearance' && (
           <>
             <section className="card appearance-theme">

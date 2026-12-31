@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Checkpoint, GitStatus } from '../../../../shared/types'
+import type { Checkpoint, GitFileChange, GitStatus } from '../../../../shared/types'
 import { onCheckpointsChanged } from '../../termStore'
 import { markDone } from '../../help/progress'
 import { api, relTime } from '../../ui'
@@ -134,7 +134,7 @@ export function GitBar(props: {
       <Dropdown
         label={
           <>
-            <Icon name="undo" size={15} /> Undo
+            <Icon name="undo" size={15} /> Undo Claude
           </>
         } title="Put files back the way they were before a Claude prompt" up width={400} onOpen={loadCheckpoints}>
         {(close) => (
@@ -176,7 +176,7 @@ export function GitBar(props: {
       )}
       {n > 0 && (
         <button className="btn small-btn primary" disabled={!!busy} onClick={() => props.setCommitOpen(!props.commitOpen)}>
-          <Icon name="sparkle" size={15} /> Commit{st.hasRemote ? ' & Push' : ''}
+          <Icon name="check" size={15} /> Commit{st.hasRemote ? ' & Push' : ''}
         </button>
       )}
       <button className="icon-btn" title="Open the Git tab" aria-label="Open the Git tab" onClick={props.goGit}>
@@ -186,7 +186,8 @@ export function GitBar(props: {
       {props.commitOpen && n > 0 && (
         <CommitPopover
           projectId={props.projectId}
-          files={n}
+          files={st.files}
+          onIgnored={refresh}
           canPush={!!st.hasRemote && !!st.branch}
           onClose={() => props.setCommitOpen(false)}
           onDone={(text) => {
@@ -201,26 +202,30 @@ export function GitBar(props: {
   )
 }
 
-/** Stage everything, let Claude write the message, then commit (and push). */
+/** Let Claude write the message, then stage everything except secret files and commit (and push).
+ *  Nothing is staged until Commit is clicked, so closing the popover changes nothing. */
 function CommitPopover(props: {
   projectId: string
-  files: number
+  files: GitFileChange[]
   canPush: boolean
   onClose: () => void
+  onIgnored: () => void
   onDone: (text: string) => void
   onError: (text: string) => void
 }): ReactNode {
   const [message, setMessage] = useState('')
   const [writing, setWriting] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
+  const [include, setInclude] = useState<string[]>([])
   const box = useRef<HTMLTextAreaElement>(null)
+  const secrets = props.files.filter((f) => f.secret)
+  const count = props.files.length - secrets.filter((f) => !include.includes(f.path)).length
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       try {
-        await api.gitStageAll(props.projectId)
-        const m = await api.gitCommitMessage(props.projectId)
+        const m = await api.gitCommitMessage(props.projectId, true)
         if (!cancelled) setMessage((cur) => cur || m)
       } catch (e) {
         if (!cancelled) props.onError(`Claude couldn't write the message: ${errText(e)}`)
@@ -236,11 +241,20 @@ function CommitPopover(props: {
     }
   }, [props.projectId])
 
+  async function ignore(path: string): Promise<void> {
+    try {
+      await api.ignoreInGit(props.projectId, path)
+      props.onIgnored()
+    } catch (e) {
+      props.onError(errText(e))
+    }
+  }
+
   async function go(push: boolean): Promise<void> {
-    if (!message.trim()) return
+    if (!message.trim() || count === 0) return
     setBusy(push ? 'push' : 'commit')
     try {
-      await api.gitStageAll(props.projectId)
+      await api.gitStageAll(props.projectId, include)
       const hash = await api.gitCommit(props.projectId, message.trim())
       if (push) {
         try {
@@ -264,12 +278,44 @@ function CommitPopover(props: {
     <div className="commit-pop" role="dialog" aria-label="Commit">
       <div className="commit-pop-head">
         <b>
-          Commit {props.files} file{props.files === 1 ? '' : 's'}
+          Commit {count} file{count === 1 ? '' : 's'}
         </b>
-        <button className="icon-btn" onClick={props.onClose} title="Close">
+        <button className="icon-btn" onClick={props.onClose} title="Close" aria-label="Close">
           <Icon name="close" size={14} />
         </button>
       </div>
+      <ul className="commit-files" aria-label="Files in this commit">
+        {props.files.map((f) => {
+          const out = f.secret && !include.includes(f.path)
+          return (
+            <li key={f.path} className={out ? 'out' : ''}>
+              <span className="commit-file-code" title={f.untracked ? 'New file' : 'Changed'}>{f.untracked ? 'U' : f.worktree.trim() || f.index}</span>
+              <span className="commit-file-path" title={f.path}>{f.path}</span>
+            </li>
+          )
+        })}
+      </ul>
+      {secrets.map((f) => (
+        <div key={f.path} className="commit-secret" role="alert">
+          <Icon name="lock" size={14} />
+          <span>
+            <b>{f.path}</b> holds secrets{f.untracked ? ' and isn’t in .gitignore' : ''}. It’s left out of this commit.
+          </span>
+          {f.untracked && (
+            <button className="btn small-btn" onClick={() => ignore(f.path)}>
+              Add to .gitignore
+            </button>
+          )}
+          <label className="commit-secret-include">
+            <input
+              type="checkbox"
+              checked={include.includes(f.path)}
+              onChange={(e) => setInclude((cur) => (e.target.checked ? [...cur, f.path] : cur.filter((p) => p !== f.path)))}
+            />{' '}
+            Include anyway
+          </label>
+        </div>
+      ))}
       <textarea
         ref={box}
         className="input"
@@ -278,19 +324,19 @@ function CommitPopover(props: {
         value={message}
         onChange={(e) => setMessage(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void go(props.canPush)
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void go(false)
           if (e.key === 'Escape') props.onClose()
         }}
       />
       <div className="row gap-s">
-        <span className="muted small">{writing ? 'Claude is writing the message…' : 'All changes are included. Ctrl+Enter to commit.'}</span>
+        <span className="muted small">{writing ? 'Claude is writing the message…' : props.canPush ? 'Ctrl+Enter commits without pushing.' : 'Ctrl+Enter to commit.'}</span>
         <div className="grow" />
         {props.canPush && (
-          <button className="btn small-btn" disabled={!!busy || !message.trim()} onClick={() => go(false)}>
+          <button className="btn small-btn" disabled={!!busy || !message.trim() || count === 0} onClick={() => go(false)}>
             Commit only
           </button>
         )}
-        <button className="btn small-btn primary" disabled={!!busy || !message.trim()} onClick={() => go(props.canPush)}>
+        <button className="btn small-btn primary" disabled={!!busy || !message.trim() || count === 0} onClick={() => go(props.canPush)}>
           {busy === 'push' ? 'Pushing…' : busy === 'commit' ? 'Committing…' : props.canPush ? 'Commit & Push' : 'Commit'}
         </button>
       </div>

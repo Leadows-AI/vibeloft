@@ -98,6 +98,15 @@ export function Board(props: { ctx: AppCtx; projectId: string; ask: AskClaude })
                       draggable
                       onDragStart={() => setDragId(w.id)}
                       onClick={() => setEditing(w)}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${w.kind === 'bug' ? 'Bug' : 'Feature'}: ${w.title}`}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          setEditing(w)
+                        }
+                      }}
                     >
                       <div className="work-card-title">{w.title}</div>
                       <div className="work-card-meta">
@@ -316,7 +325,7 @@ ${ref()}`
             <option value="critical">Critical</option>
           </select>
         </Field>
-        <Field label="Delivery milestone">
+        <Field label="Delivery">
           <select className="input" value={w.milestoneId ?? ''} onChange={(e) => set('milestoneId', e.target.value || null)}>
             <option value="">None</option>
             {milestones.map((m) => (

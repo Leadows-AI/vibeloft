@@ -41,7 +41,7 @@ export const SCREEN_NAMES: Record<Screen, string> = {
   plugins: 'Claude Code Plugins',
   'project:overview': 'a project’s Overview tab',
   'project:board': 'a project’s Features & bugs tab',
-  'project:timeline': 'a project’s Timeline tab',
+  'project:timeline': 'a project’s Deliveries page',
   'project:time': 'a project’s Time tab',
   'project:architecture': 'a project’s Architecture tab',
   'project:files': 'a project’s Files tab',
@@ -84,9 +84,9 @@ Optionally pick a customer. If something required is missing, the reason shows n
     title: 'Switch between projects',
     screens: ['dashboard', 'project:overview', 'project:terminal'],
     keywords: 'switch jump ctrl+k sidebar navigate tabs remember',
-    body: `Press **Ctrl+K** (⌘K on a Mac) or click **Find a project** in the sidebar, type part of a name and press **Enter**. Each project opens on the tab you last used there; the first time, it opens on **Terminal**. Terminals and Claude keep running in the background while you're in another project. A pulsing dot next to a project means Claude finished or is waiting for you there.
+    body: `Press **Ctrl+K** (⌘K on a Mac) or click **Find a project** in the sidebar, type part of a name and press **Enter**. Each project opens on the tab you last used there; the first time, it opens on **Terminal**. Add a tab's name to go straight there ("shop git"), or type a page like **Settings** or **New project**. Terminals and Claude keep running in the background while you're in another project. A pulsing dot next to a project means Claude finished or is waiting for you there.
 
-In the sidebar, click a customer to fold its projects, or the arrow beside a project to fold its sub-projects; the project you have open stays in view. To close a project, click the **×** next to the pencil beside its name, or choose **Close project** in its **More** menu: its terminals stop and its open files close, and it stays in the sidebar. Reopening it offers your Claude conversations again.`
+In the sidebar, click a customer to fold its projects, or the arrow beside a project to fold its sub-projects; the project you have open stays in view. To close a project, choose **Close project** in its **More** menu: its terminals stop and its open files close, and it stays in the sidebar. Reopening it offers your Claude conversations again.`
   },
   {
     id: 'project-layout',
@@ -132,7 +132,7 @@ In the sidebar, click a customer to fold its projects, or the arrow beside a pro
     title: 'Undo what Claude did',
     screens: ['project:terminal'],
     keywords: 'undo revert checkpoint restore mistake rollback',
-    body: `Every time you send Claude a prompt, Vibeloft saves a **checkpoint** of your files. If you don't like the result, click **Undo** in the bar after Claude's turn, or **Undo** at the bottom of the Terminal tab to pick an earlier checkpoint. Files go back exactly as they were. Your current files are saved first, so an undo can itself be undone. Commits, branches and ignored files like .env are never touched.`
+    body: `Every time you send Claude a prompt, Vibeloft saves a **checkpoint** of your files. If you don't like the result, click **Undo** in the bar after Claude's turn, or **Undo Claude** at the bottom of the Terminal tab to pick an earlier checkpoint. Files go back exactly as they were. Your current files are saved first, so an undo can itself be undone. Commits, branches and ignored files like .env are never touched.`
   },
   {
     id: 'review-changes',
@@ -147,7 +147,7 @@ In the sidebar, click a customer to fold its projects, or the arrow beside a pro
     screens: ['project:terminal', 'project:git'],
     keywords: 'commit push pull git save github message',
     tour: 'git',
-    body: `At the bottom of the Terminal tab, the git bar shows the branch, the number of changes and ↑/↓. Click **Commit & Push**: Claude writes the commit message, you can edit it, then one click commits and pushes. **Pull** appears when GitHub has newer commits. The **Git** tab has a banner that always tells you the next step (commit, pull, push or merge) with a button for it.`
+    body: `At the bottom of the Terminal tab, the git bar shows the branch, the number of changes and ↑/↓. Click **Commit & Push**: it lists the files, Claude writes the commit message, you can edit it, then one click commits and pushes (Ctrl+Enter commits without pushing). Files that hold secrets, like .env, are left out unless you tick **Include anyway**. **Pull** appears when GitHub has newer commits. The **Git** tab has a banner that always tells you the next step (commit, pull, push or merge) with a button for it.`
   },
   {
     id: 'git-tab',
@@ -190,7 +190,7 @@ In the sidebar, click a customer to fold its projects, or the arrow beside a pro
     title: '.env files and secrets',
     screens: ['project:env'],
     keywords: 'env environment secrets keys variables gitignore',
-    body: `The **Environment** tab shows the project's .env files with values hidden until you click. It warns if a .env file isn't ignored by git and can add it to .gitignore for you. Vibeloft never sends .env values to Claude.`
+    body: `The **Environment** tab shows the project's .env files with values hidden until you click. It warns if a .env file isn't ignored by git and can add it to .gitignore for you. Vibeloft's commit buttons leave .env files out unless you include them, and Vibeloft never sends .env values to Claude.`
   },
   {
     id: 'board',
@@ -212,7 +212,7 @@ To give a project its own account, open the project's **More → Edit project** 
     title: 'Deliveries and milestones',
     screens: ['timeline', 'project:timeline'],
     keywords: 'timeline milestone delivery deadline due date overdue',
-    body: `Each project's **Timeline** tab holds milestones with due dates; link features and bugs to them. **Deliveries** in the sidebar shows every customer's upcoming dates in one list, with overdue warnings. Milestones sync with GitHub milestones.`
+    body: `Each project's **Deliveries** page (in its **More** menu) holds the dates you've promised; link features and bugs to them. **Deliveries** in the sidebar shows every customer's upcoming dates in one list, with overdue warnings. Deliveries sync with GitHub milestones.`
   },
   {
     id: 'time',

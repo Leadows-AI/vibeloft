@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   addNext, arrange, copyButton, copySelected, duplicate, exportAs, fit, groupSelected, importReply, newDiagram, nudge, forgetFile, guard, openDropped, openFile,
-  pasteClip, removeSelected, save, selectAll, ungroupSelected, useUi, zoomAt,
+  pasteClip, removeSelected, save, selectAll, ungroupSelected, useUi, zoomAt, zoomTo,
 } from '../actions'
 import { fromFile } from '../files'
 import { adoptDraft, keep, kept } from '../library'
@@ -57,7 +57,7 @@ function useKeys() {
       const one = st.selected.length === 1 ? st.selected[0] : undefined
       const onButton = e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement
       if (key === 'delete' || key === 'backspace') { e.preventDefault(); removeSelected() }
-      else if (key === 'escape') { if (ui.menu || ui.quick) ui.set({ menu: undefined, quick: undefined }); else st.select([]) }
+      else if (key === 'escape') { if (ui.menu || ui.quick) ui.set({ menu: undefined, quick: undefined }); else if (ui.hand) ui.set({ hand: false }); else st.select([]) }
       else if ((key === 'enter' || key === 'f2') && one && !onButton) { e.preventDefault(); st.edit({ id: one }) }
       else if (key === 'tab' && one && e.target === document.body && st.doc.boxes.some(b => b.id === one)) {
         e.preventDefault()
@@ -68,6 +68,8 @@ function useKeys() {
         if (st.selected.length) nudge(key === 'arrowleft' ? -d : key === 'arrowright' ? d : 0, key === 'arrowup' ? -d : key === 'arrowdown' ? d : 0)
         else st.setView({ ...st.view, x: st.view.x + (key === 'arrowleft' ? 40 : key === 'arrowright' ? -40 : 0), y: st.view.y + (key === 'arrowup' ? 40 : key === 'arrowdown' ? -40 : 0) })
       } else if (key === 'f') fit()
+      else if (key === 'h') ui.set({ hand: !ui.hand })
+      else if (key === '0') zoomTo(1)
       else if (key === 'l') arrange()
       else if (key === 'p') present()
       else if (key === '+' || key === '=') zoomAt(1.2)
@@ -234,7 +236,7 @@ function usePhone() {
 }
 
 function Toolbar() {
-  const { doc, saved, past, future, selected, view, clip, fileName, commit, undo, redo } = useStore()
+  const { doc, saved, past, future, selected, clip, fileName, commit, undo, redo } = useStore()
   const { theme, panel, set } = useUi()
   const picked = selected.length > 0
   const boxes = doc.boxes.some(b => selected.includes(b.id))
@@ -271,9 +273,6 @@ function Toolbar() {
         <Tool icon="trash" label="Delete" keys="Del" onClick={removeSelected} disabled={!picked} className="edit" />
         <Gap />
         <Tool icon="layout" label="Arrange" keys="L" onClick={() => arrange()} disabled={!doc.boxes.length} text />
-        <Tool icon="minus" label="Zoom out" onClick={() => zoomAt(1 / 1.2)} />
-        <button className="tool zoom" title="Fit to screen (F)" onClick={fit}>{Math.round(view.k * 100)}%</button>
-        <Tool icon="plus" label="Zoom in" onClick={() => zoomAt(1.2)} />
         <Gap />
         {!embedded && <Tool icon="examples" label="Examples" onClick={() => set({ dialog: 'examples' })} text />}
         <button className="tool wide" popoverTarget="export-menu" title="Export"><Icon name="export" /><span>Export</span></button>

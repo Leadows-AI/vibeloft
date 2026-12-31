@@ -28,7 +28,7 @@ import { remember, remembered } from './prefs'
 
 const HelpPanel = lazy(() => import('./help/HelpPanel').then((m) => ({ default: m.HelpPanel })))
 const Tour = lazy(() => import('./help/Tour').then((m) => ({ default: m.Tour })))
-import { api, confirmed, customerName, projectStats } from './ui'
+import { api, confirmed, customerName, projectStats, useWide } from './ui'
 
 export type Route =
   | { view: 'dashboard' }
@@ -92,7 +92,12 @@ export default function App(): ReactNode {
 
   // The sidebar can be collapsed to an icon rail while a project is open.
   const [navHidden, setNavHidden] = useState(() => remembered('sidebar', 'open') === 'collapsed')
+  // Below 1200px it folds to the rail by itself while a project is open; the button still opens it.
+  const narrow = !useWide(1200)
+  const [navPeek, setNavPeek] = useState(false)
+  const navCollapsed = route.view === 'project' && (narrow ? !navPeek : navHidden)
   const toggleNav = (): void => {
+    if (narrow) return setNavPeek(navCollapsed)
     setNavHidden(!navHidden)
     remember('sidebar', navHidden ? 'open' : 'collapsed')
   }
@@ -258,7 +263,11 @@ export default function App(): ReactNode {
                 {hidden.length}
               </span>
             )}
-            {s.openBugs > 0 && <span className="count bad">{s.openBugs}</span>}
+            {s.openBugs > 0 && (
+              <span className="count bad" title={`${s.openBugs} open bug${s.openBugs === 1 ? '' : 's'}`} aria-label={`${s.openBugs} open bug${s.openBugs === 1 ? '' : 's'}`}>
+                {s.openBugs}
+              </span>
+            )}
           </button>
           {linked && (
             <button
@@ -290,7 +299,8 @@ export default function App(): ReactNode {
     const unsaved = files.unsavedCount(id)
     const warnings = [
       unsaved ? `${unsaved} file${unsaved === 1 ? ' has' : 's have'} unsaved changes that will be lost.` : '',
-      working.has(id) ? 'Claude Code is still working and will be stopped.' : ''
+      working.has(id) ? 'Claude Code is still working and will be stopped.' : '',
+      terms.runningShells(id) ? `${terms.runningShells(id)} running terminal${terms.runningShells(id) === 1 ? '' : 's'} (a dev server or shell) will be stopped.` : ''
     ].filter(Boolean)
     if (warnings.length && !(await confirmed(`Close ${name}?\n\n${warnings.join('\n')}`))) return
     // Leave the project's screen first, so nothing on it is using what gets thrown away.
@@ -312,6 +322,8 @@ export default function App(): ReactNode {
     .map(byId)
     .filter((p): p is Project => !!p)
     .slice(0, 3)
+    // With a handful of projects the tree below already shows them all.
+    .filter(() => visibleProjects.length > 6)
 
   const ctx: AppCtx = { db, theme, setDb, go, newProject, closeProject, toggleHelp: () => setHelpOpen((o) => !o) }
   const screen: Screen =
@@ -340,7 +352,10 @@ export default function App(): ReactNode {
   }
 
   return (
-    <div className={`app ${navHidden && route.view === 'project' ? 'nav-collapsed' : ''}`}>
+    <div className={`app ${navCollapsed ? 'nav-collapsed' : ''}`}>
+      <a className="skip-link" href="#main" onClick={(e) => (e.preventDefault(), document.getElementById('main')?.focus())}>
+        Skip to content
+      </a>
       <aside className="sidebar">
         <div className="brand">
           <img className="brand-mark-img" src={mark} alt="" draggable={false} />
@@ -358,13 +373,13 @@ export default function App(): ReactNode {
           {route.view === 'project' && (
             <button
               className="icon-btn nav-toggle"
-              title={navHidden ? 'Expand the sidebar' : 'Collapse the sidebar'}
-              aria-label={navHidden ? 'Expand the sidebar' : 'Collapse the sidebar'}
-              aria-expanded={!navHidden}
+              title={navCollapsed ? 'Expand the sidebar' : 'Collapse the sidebar'}
+              aria-label={navCollapsed ? 'Expand the sidebar' : 'Collapse the sidebar'}
+              aria-expanded={!navCollapsed}
               onClick={toggleNav}
             >
               <Icon name="panelLeft" size={17} />
-              {navHidden && waiting.size > 0 && <span className="waiting-dot" title="Claude Code is waiting for you in a project" />}
+              {navCollapsed && waiting.size > 0 && <span className="waiting-dot" title="Claude Code is waiting for you in a project" />}
             </button>
           )}
         </div>
@@ -380,7 +395,7 @@ export default function App(): ReactNode {
           <div className="sidebar-section-head">
             <span>Projects</span>
             <button className="btn small-btn sidebar-new" onClick={newProject}>
-              New Project
+              New project
             </button>
           </div>
           <button className="find-project" onClick={() => setSwitching(true)} title="Find and open any project">
@@ -440,7 +455,7 @@ export default function App(): ReactNode {
         <SidebarVersion />
       </aside>
 
-      <main className="main">
+      <main className="main" id="main" tabIndex={-1}>
         {route.view === 'dashboard' && <Dashboard ctx={ctx} />}
         {route.view === 'timeline' && <TimelineAll ctx={ctx} />}
         {route.view === 'customers' && <Customers ctx={ctx} />}
@@ -482,12 +497,12 @@ export default function App(): ReactNode {
       )}
       {welcome && (
         <div className="modal-backdrop">
-          <div className="modal welcome-modal" role="dialog" aria-label="Welcome to Vibeloft">
+          <div className="modal welcome-modal" role="dialog" aria-modal="true" aria-label="Welcome to Vibeloft">
             <div className="welcome-body">
               <img src={mark} alt="" className="welcome-mark" />
               <h2>Welcome to Vibeloft</h2>
               <p className="welcome-tagline">A room for every project.</p>
-              <p className="muted">Build and manage all your customer apps with Claude, in one place.</p>
+              <p className="muted">Build apps with Claude, and keep every project, client and delivery in one place.</p>
               {setupOk === false && (
                 <div className="welcome-setup">
                   <h3>Let’s get you set up</h3>
@@ -497,7 +512,7 @@ export default function App(): ReactNode {
               {setupOk !== false && (
               <ul className="welcome-points">
                 <li>
-                  <b>Projects</b> in the sidebar: each is a code folder for a customer.
+                  <b>Projects</b> in the sidebar: each is one app’s code folder, grouped by customer if you work for clients.
                 </li>
                 <li>
                   <b>Terminal</b> runs Claude Code in the project; undo, review and commit with one click.
@@ -507,6 +522,31 @@ export default function App(): ReactNode {
                 </li>
               </ul>
               )}
+              <div className="welcome-paths">
+                <button
+                  className="welcome-path"
+                  autoFocus
+                  onClick={() => {
+                    setWelcome(false)
+                    setWelcomed()
+                    setHelpOpen(true)
+                  }}
+                >
+                  <b>I’m new to building apps</b>
+                  <span>Start the “Your first app” lesson in Help. Each step can be done for you.</span>
+                </button>
+                <button
+                  className="welcome-path"
+                  onClick={() => {
+                    setWelcome(false)
+                    setWelcomed()
+                    newProject()
+                  }}
+                >
+                  <b>I build apps for clients</b>
+                  <span>Add your first project: pick its folder, customer and GitHub repository.</span>
+                </button>
+              </div>
               <div className="row gap-s welcome-actions">
                 <button
                   className="btn"
@@ -517,17 +557,7 @@ export default function App(): ReactNode {
                 >
                   Skip
                 </button>
-                <button
-                  className="btn"
-                  onClick={() => {
-                    setWelcome(false)
-                    setWelcomed()
-                    setHelpOpen(true)
-                  }}
-                >
-                  Open help
-                </button>
-                <button className="btn primary" onClick={() => startTour('welcome')} autoFocus>
+                <button className="btn" onClick={() => startTour('welcome')}>
                   <Icon name="play" size={14} /> Take the 1-minute tour
                 </button>
               </div>

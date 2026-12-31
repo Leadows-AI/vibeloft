@@ -123,7 +123,7 @@ export function TimePanel({ ctx, projectId }: { ctx: AppCtx; projectId: string }
         >
           <Icon name="plus" size={15} /> Add time
         </button>
-        <button className="btn" onClick={exportCsv} disabled={!entries.length}>
+        <button className="btn" onClick={exportCsv} disabled={!entries.length} title={entries.length ? 'Download these entries as a spreadsheet file' : 'Nothing to export yet: log some time first'}>
           Export CSV
         </button>
       </div>

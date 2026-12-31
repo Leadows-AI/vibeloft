@@ -3,7 +3,7 @@ import { Icon } from '../icons'
 import type { EnvFile } from '../../../shared/types'
 import type { AppCtx } from '../App'
 import { monaco, monoOptions, setEditorTheme } from '../monaco'
-import { api, confirmed, Empty } from '../ui'
+import { api, confirmed, Empty, NoFolder } from '../ui'
 
 // Shows the project's .env files. Values are secrets, so they stay masked
 // until you reveal one, and they are never sent to Claude.
@@ -31,7 +31,7 @@ export function EnvPanel({ ctx, projectId }: { ctx: AppCtx; projectId: string })
   useEffect(() => () => setRevealed(new Set()), [])
 
   if (!project.localPath) {
-    return <Empty title="No local folder" text="Edit the project and choose its folder to see its environment files." />
+    return <NoFolder ctx={ctx} project={project} text="Choose the folder with this project’s code to see its environment files." />
   }
 
   const toggle = (id: string): void =>
@@ -133,9 +133,9 @@ export function EnvPanel({ ctx, projectId }: { ctx: AppCtx; projectId: string })
               </div>
             )}
             {!f.isExample && !f.tracked && f.gitIgnored === false && (
-              <div className="notice warn row between">
-                <span>This file is not in .gitignore, so it could be committed and pushed to GitHub.</span>
-                <button className="btn small-btn" onClick={() => addToGitignore(f.rel)}>
+              <div className="notice bad row between">
+                <span>This file is not in .gitignore, so it could be committed and pushed to GitHub. Vibeloft's Commit buttons leave it out, but other tools won't.</span>
+                <button className="btn small-btn primary" onClick={() => addToGitignore(f.rel)}>
                   Add to .gitignore
                 </button>
               </div>
