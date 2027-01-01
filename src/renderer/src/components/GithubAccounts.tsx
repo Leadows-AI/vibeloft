@@ -5,7 +5,7 @@ import { api, confirmed, Field } from '../ui'
 
 // Several GitHub accounts. They live in the GitHub CLI (each `gh auth login`
 // adds one); the active one is the default, and a project can pick another
-// in its settings. Vibeloft never stores a token.
+// in its settings. Vibeloft never stores a GitHub token.
 
 /** GitHub's page for entering the one-time code. */
 const DEVICE_URL = 'https://github.com/login/device'

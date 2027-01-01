@@ -47,6 +47,11 @@ export function PrivacyPanel(): ReactNode {
           </dd>
           <dt>GitHub</dt>
           <dd>Issue sync, the Team card, clone, push and pull go through the GitHub CLI, as the account you signed in with.</dd>
+          <dt>Milora</dt>
+          <dd>
+            Only when you connect it in Settings › Setup › Milora: Vibeloft calls your Milora server, as you, to list your projects and show a linked project’s
+            tasks and health, and to change a task when you do. The token is kept in the system keychain, not in Vibeloft’s data file.
+          </dd>
           <dt>Update check</dt>
           <dd>Vibeloft asks GitHub whether a newer release of Vibeloft exists, and downloads updates from there. Turn automatic updates off in the Updates tab.</dd>
           <dt>Google Fonts</dt>
@@ -62,7 +67,7 @@ export function PrivacyPanel(): ReactNode {
         </h3>
         <ul className="privacy-list">
           <li>
-            <b>Team settings</b> (<code>.vibeloft/project.json</code>): the project type, Figma link, linked projects and team prompts you choose to save. It
+            <b>Team settings</b> (<code>.vibeloft/project.json</code>): the project type, Figma link, Milora project, linked projects and team prompts you choose to save. It
             reaches your team only when you commit and push it.
           </li>
           <li>

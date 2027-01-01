@@ -328,7 +328,7 @@ export default function App(): ReactNode {
   const ctx: AppCtx = { db, theme, setDb, go, newProject, closeProject, toggleHelp: () => setHelpOpen((o) => !o) }
   const screen: Screen =
     route.view === 'project'
-      ? (`project:${tabFor(route.id, !!db.projects.find((p) => p.id === route.id)?.localPath)}` as Screen)
+      ? (`project:${tabFor(route.id)}` as Screen)
       : route.view
 
   const startTour = (id: TourId): void => {

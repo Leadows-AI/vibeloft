@@ -84,7 +84,7 @@ Optionally pick a customer. If something required is missing, the reason shows n
     title: 'Switch between projects',
     screens: ['dashboard', 'project:overview', 'project:terminal'],
     keywords: 'switch jump ctrl+k sidebar navigate tabs remember',
-    body: `Press **Ctrl+K** (⌘K on a Mac) or click **Find a project** in the sidebar, type part of a name and press **Enter**. Each project opens on the tab you last used there; the first time, it opens on **Terminal**. Add a tab's name to go straight there ("shop git"), or type a page like **Settings** or **New project**. Terminals and Claude keep running in the background while you're in another project. A pulsing dot next to a project means Claude finished or is waiting for you there.
+    body: `Press **Ctrl+K** (⌘K on a Mac) or click **Find a project** in the sidebar, type part of a name and press **Enter**. Each project opens on its **Overview**. Add a tab's name to go straight there ("shop git"), or type a page like **Settings** or **New project**. Terminals and Claude keep running in the background while you're in another project. A pulsing dot next to a project means Claude finished or is waiting for you there.
 
 In the sidebar, click a customer to fold its projects, or the arrow beside a project to fold its sub-projects; the project you have open stays in view. To close a project, choose **Close project** in its **More** menu: its terminals stop and its open files close, and it stays in the sidebar. Reopening it offers your Claude conversations again.`
   },
@@ -108,7 +108,7 @@ In the sidebar, click a customer to fold its projects, or the arrow beside a pro
     screens: ['project:terminal'],
     keywords: 'claude code start terminal continue new conversation model mode plan',
     tour: 'terminal',
-    body: `Projects open on the **Terminal** tab. There:
+    body: `Claude Code runs in a project's **Terminal** tab. There:
 - **New conversation** starts a fresh one in a new tab. The arrow next to it lets you choose the **mode** (Normal, Auto-accept edits, Plan only), the **model**, and which **linked projects** Claude can also read.
 - **Continue** reopens your last conversation. It's greyed out when that one is already open, or there isn't one yet.
 - **History** reopens any earlier conversation.`
@@ -205,7 +205,14 @@ In the sidebar, click a customer to fold its projects, or the arrow beside a pro
     screens: ['settings', 'project:overview', 'project:board'],
     keywords: 'github account accounts several multiple second work personal client switch default sign in login token',
     body: `Vibeloft can use more than one GitHub account. Open **Settings → Setup → GitHub** and click **Add account**. Your accounts already there stay signed in. GitHub approves the new sign-in as whoever is signed in to your browser, so pick how to do it: **Use my browser** (switch to the other account on github.com first: your picture › Switch account or Add account), or **Use a private window** (copy the link and code into a private window and sign in there). If GitHub signs in an account you already have, Vibeloft tells you, and nothing changes. The account marked **Default** is used by every project unless you pick another; **Make default** changes it.
-To give a project its own account, open the project's **More → Edit project** (or click the pencil next to its name) and choose a **GitHub account**. That project's issue sync, Team card, push, pull and terminals (including \`gh\` and \`git\` run by Claude Code there) then act as that account. When you clone from GitHub or start fresh with a new repo, pick the account in the same dialog. Accounts are kept by the GitHub CLI (version 2.40 or newer); Vibeloft never saves a token. For a project with its own account, GitHub SSH remotes are used over HTTPS, since an SSH key belongs to one account.`
+To give a project its own account, open the project's **More → Edit project** (or click the pencil next to its name) and choose a **GitHub account**. That project's issue sync, Team card, push, pull and terminals (including \`gh\` and \`git\` run by Claude Code there) then act as that account. When you clone from GitHub or start fresh with a new repo, pick the account in the same dialog. Accounts are kept by the GitHub CLI (version 2.40 or newer); Vibeloft never saves a GitHub token. For a project with its own account, GitHub SSH remotes are used over HTTPS, since an SSH key belongs to one account.`
+  },
+  {
+    id: 'milora',
+    title: 'Work on Milora tasks',
+    screens: ['settings', 'project:overview', 'dashboard'],
+    keywords: 'milora project management tasks health status pick up plan build token connect',
+    body: `Milora is a project management app your organisation may run. To connect it: ask a Milora organisation admin to allow MCP for you, make a token on your Milora account page, then enter your Milora's address and the token in **Settings → Setup → Milora**. Vibeloft keeps the token in the system keychain (Windows Credential Manager or the macOS Keychain). Link a project to a Milora project under **Edit project → Milora project**. The project's **Overview** then lists its open Milora tasks, yours first, with their status and due date: change a task's status from its list, **Plan** asks Claude Code for a plan (nothing changes in Milora), and **Build** has Claude Code work on it on a branch named after the task (like \`abc-12-fix-login\`), taking the task first if nobody has it. The dashboard shows each linked project's Milora health (hover for why). Changes are made in your name. If Milora says the token wasn't accepted, it was revoked or your MCP permission was taken away: make a new one and connect again.`
   },
   {
     id: 'deliveries',
@@ -273,7 +280,7 @@ Cost is at Anthropic's API prices and matches Claude Code's own \`/cost\`. On a 
     title: 'Working as a team: team settings, team prompts, hand-off, activity and Claude’s access',
     screens: ['project:overview', 'project:terminal'],
     keywords: 'team teammate share shared settings repo vibeloft project.json prompts hand off handoff activity cost conversation access permissions mcp hooks safety',
-    body: `On a project's **Overview**: **Team settings** saves the project's type, Figma link, linked projects and team prompts to \`.vibeloft/project.json\`; commit it and teammates get them when they clone (**Apply from repo** takes the repo's version). **Team prompts** show in everyone's **Prompts** bar in the Terminal tab. **Activity** lists recent commits (with who made them) and Claude conversations (with what each cost) by day; **Claude usage** also lists each conversation's cost. **Claude's access** shows what Claude Code may do in the project: its permission mode, the rules that allow, ask or block actions, MCP tools, hooks and extra folders, with warnings for risky settings. In the Terminal tab, **Hand off** asks Claude to write a note (goal, changes, decisions, next steps) to \`docs/handoffs/\` for a teammate.`
+    body: `On a project's **Overview**: **Team settings** saves the project's type, Figma link, Milora project, linked projects and team prompts to \`.vibeloft/project.json\`; commit it and teammates get them when they clone (**Apply from repo** takes the repo's version). **Team prompts** show in everyone's **Prompts** bar in the Terminal tab. **Activity** lists recent commits (with who made them) and Claude conversations (with what each cost) by day; **Claude usage** also lists each conversation's cost. **Claude's access** shows what Claude Code may do in the project: its permission mode, the rules that allow, ask or block actions, MCP tools, hooks and extra folders, with warnings for risky settings. In the Terminal tab, **Hand off** asks Claude to write a note (goal, changes, decisions, next steps) to \`docs/handoffs/\` for a teammate.`
   },
   {
     id: 'plugins',

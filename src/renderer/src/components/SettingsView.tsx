@@ -11,6 +11,7 @@ import { contrastRatio, resolveColors, TERM_DEFAULTS, UI_DEFAULTS, UI_SCALE_DEFA
 import { remember, remembered } from '../prefs'
 import { UpdatesCard, useUpdateStatus } from '../updates'
 import { GithubAccountsCard } from './GithubAccounts'
+import { MiloraCard } from './Milora'
 import { ClaudeLoginPanel, SetupCheck, setupReady } from './SetupCheck'
 
 const MODELS = [
@@ -29,13 +30,14 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'about', label: 'About Leadows' }
 ]
 
-/** The tabs inside Setup: what's installed, which coding agent, Claude Code, GitHub. */
-type SetupTab = 'check' | 'agent' | 'claude' | 'github'
+/** The tabs inside Setup: what's installed, which coding agent, Claude Code, GitHub, Milora. */
+type SetupTab = 'check' | 'agent' | 'claude' | 'github' | 'milora'
 const SETUP_TABS: { id: SetupTab; label: string }[] = [
   { id: 'check', label: 'Setup check' },
   { id: 'agent', label: 'Coding agent' },
   { id: 'claude', label: 'Claude Code' },
-  { id: 'github', label: 'GitHub' }
+  { id: 'github', label: 'GitHub' },
+  { id: 'milora', label: 'Milora' }
 ]
 
 type Tone = 'good' | 'warn' | 'bad' | 'muted'
@@ -344,6 +346,7 @@ export function SettingsView({ ctx }: { ctx: AppCtx }): ReactNode {
                 </section>
               </>
             )}
+            {setupTab === 'milora' && <MiloraCard ctx={ctx} />}
             {setupTab === 'github' && (
               <>
                 <GithubAccountsCard onChange={() => api.ghStatus().then(setGh)} />

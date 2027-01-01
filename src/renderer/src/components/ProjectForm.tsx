@@ -5,6 +5,7 @@ import type { AppCtx } from '../App'
 import { Icon, type IconName } from '../icons'
 import { api, Field, Modal, nowIso, uid } from '../ui'
 import { AccountField, useGhAccounts } from './GithubAccounts'
+import { MiloraProjectField } from './Milora'
 
 type Source = 'folder' | 'github' | 'template'
 
@@ -273,6 +274,7 @@ export function ProjectForm(props: {
         />
         {p.figmaUrl?.trim() && !figmaLink(p.figmaUrl) && <span className="small warn-text">That doesn’t look like a figma.com link.</span>}
       </Field>
+      <MiloraProjectField ctx={props.ctx} value={p.miloraProjectId} onChange={(id) => set('miloraProjectId', id)} />
       <Field label="Tech stack" hint="Comma separated">
         <input className="input" value={stackText} onChange={(e) => setStackText(e.target.value)} />
       </Field>

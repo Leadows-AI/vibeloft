@@ -7,15 +7,15 @@ import { markDone } from '../help/progress'
 import { customerName, KindBadge } from '../ui'
 
 // Ctrl+K: jump to any project by typing part of its name. Each project opens
-// on the tab you last used there (Terminal the first time). Typing also finds
+// on its Overview. Typing also finds
 // a project's tabs ("shop git") and the app's pages and actions.
 
 const TAB_NAMES: [ProjectTab, string][] = [
+  ['overview', 'Overview'],
   ['terminal', 'Terminal'],
   ['files', 'Files'],
   ['git', 'Git'],
   ['board', 'Features & bugs'],
-  ['overview', 'Overview'],
   ['architecture', 'Architecture'],
   ['preview', 'Preview'],
   ['timeline', 'Deliveries'],

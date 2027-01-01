@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { KINDS, kindInfo } from '../kinds'
 import { AppTools } from './AppTools'
+import { MiloraHealthPill, useMiloraProjects } from './Milora'
 import { Icon } from '../icons'
 import type { ProjectKind, RepoInfo } from '../../../shared/types'
 import type { AppCtx } from '../App'
@@ -13,6 +14,7 @@ export function Dashboard({ ctx }: { ctx: AppCtx }): ReactNode {
   const [showArchived, setShowArchived] = useState(false)
   const archived = new Set(db.projects.filter((p) => p.archivedAt).map((p) => p.id))
   const [repoInfos, setRepoInfos] = useState<Record<string, RepoInfo>>({})
+  const milora = useMiloraProjects(!!db.settings.miloraUrl && db.projects.some((p) => p.miloraProjectId)).list
 
   useEffect(() => {
     for (const p of db.projects) {
@@ -142,6 +144,7 @@ export function Dashboard({ ctx }: { ctx: AppCtx }): ReactNode {
           const [commitAt, commitMsg] = info?.lastCommit?.split('|') ?? []
           const progress = s.totalItems ? Math.round((s.doneItems / s.totalItems) * 100) : 0
           const due = s.nextMilestone ? dueLabel(s.nextMilestone.dueDate) : null
+          const mp = p.miloraProjectId ? milora?.find((m) => m.id === p.miloraProjectId) : undefined
           return (
             <button key={p.id} className="project-card" onClick={() => go({ view: 'project', id: p.id })}>
               <div className="project-card-top">
@@ -152,6 +155,7 @@ export function Dashboard({ ctx }: { ctx: AppCtx }): ReactNode {
                 <div className="row gap-s">
                   {p.status !== 'active' && <span className="badge">{p.status}</span>}
                   {p.archivedAt && <span className="badge">archived</span>}
+                  {mp && <MiloraHealthPill health={mp.health} why={mp.why} />}
                   <KindBadge kind={p.kind} />
                 </div>
               </div>

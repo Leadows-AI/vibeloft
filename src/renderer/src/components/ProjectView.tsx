@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AppTools } from './AppTools'
 import { TeamCard } from './TeamCard'
-import { rememberTab, tabFor } from '../nav'
+import { rememberTab } from '../nav'
 import { LinkedProjectsCard } from './LinkedProjects'
 import { parentProject } from '../../../shared/nesting'
 import type { ChatMode, RepoInfo, SyncResult } from '../../../shared/types'
@@ -9,6 +9,7 @@ import type { AppCtx } from '../App'
 import { api, customerName, dueLabel, fmtDate, KindBadge, Modal, projectStats, relTime, useWide, chooseFolder } from '../ui'
 import { Board } from './Board'
 import { figmaLink, ProjectForm } from './ProjectForm'
+import { MiloraTasksCard } from './Milora'
 import { ProjectTimeline } from './Timeline'
 import { requestOpen, requestQuickOpen } from '../filesBridge'
 import { runningEntry, TimerButton } from '../time'
@@ -43,13 +44,13 @@ export type ProjectTab = 'overview' | 'board' | 'timeline' | 'time' | 'architect
 const TREE_TABS = new Set<string>(['terminal', 'git', 'mobile'])
 
 const TABS: { id: ProjectTab; label: string; more?: true }[] = [
+  { id: 'overview', label: 'Overview' },
   { id: 'terminal', label: 'Terminal' },
   { id: 'files', label: 'Files' },
   { id: 'git', label: 'Git' },
   // Only shown for mobile app projects.
   { id: 'mobile', label: 'Mobile' },
   { id: 'board', label: 'Features & bugs' },
-  { id: 'overview', label: 'Overview' },
   { id: 'timeline', label: 'Deliveries', more: true },
   { id: 'time', label: 'Time', more: true },
   { id: 'architecture', label: 'Architecture' },
@@ -66,8 +67,9 @@ export function ProjectView(props: { ctx: AppCtx; projectId: string; initialTab?
   const { db, setDb } = ctx
   const project = db.projects.find((p) => p.id === projectId)!
   const [tab, setTab] = useState<ProjectTab>(() => {
-    const t = props.initialTab ?? tabFor(projectId, !!project.localPath)
-    return TABS.some((x) => x.id === t) ? t : project.localPath ? 'terminal' : 'overview'
+    // Selecting a project opens its Overview; links to a tab (a notification, a new project) open that tab.
+    const t = props.initialTab ?? 'overview'
+    return TABS.some((x) => x.id === t) ? t : 'overview'
   })
   const [editing, setEditing] = useState(false)
   const [reporting, setReporting] = useState(false)
@@ -639,6 +641,8 @@ function Overview(props: {
             <div className="tile-label">Items done</div>
           </div>
         </section>
+
+        {p.miloraProjectId && db.settings.miloraUrl && <MiloraTasksCard ctx={props.ctx} miloraProjectId={p.miloraProjectId} ask={props.ask} />}
 
         {p.localPath && <ClaudeUsageCard projectId={p.id} />}
         {p.localPath && <ActivityCard projectId={p.id} onOpenGit={() => props.go('git')} />}

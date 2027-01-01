@@ -1,7 +1,7 @@
 import type { ProjectTab } from './components/ProjectView'
 
-// Each project remembers the tab you were last on, so coming back to it lands
-// where you left off. A project you haven't opened yet starts on Terminal.
+// The tab each project is on, so Help can show topics for the screen you're
+// on. Selecting a project always opens its Overview.
 // Kept in this computer's local storage, so it survives restarts.
 
 const KEY = 'vibeloft.projectTabs'
@@ -24,7 +24,7 @@ export function rememberTab(projectId: string, tab: ProjectTab): void {
   }
 }
 
-/** The tab to open a project on: where you left it, else Terminal (Overview if it has no folder). */
-export function tabFor(projectId: string, hasFolder: boolean): ProjectTab {
-  return tabs.get(projectId) ?? (hasFolder ? 'terminal' : 'overview')
+/** The tab a project is on (Overview if it hasn't been opened). */
+export function tabFor(projectId: string): ProjectTab {
+  return tabs.get(projectId) ?? 'overview'
 }

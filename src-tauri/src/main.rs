@@ -19,6 +19,7 @@ mod github;
 mod gitops;
 mod hooks;
 mod links;
+mod milora;
 mod mobile;
 mod plugins;
 mod reports;
@@ -61,6 +62,7 @@ const HANDLERS: &[Handler] = &[
     plugins::handle,
     setup::handle,
     account::handle,
+    milora::handle,
 ];
 
 fn dispatch(channel: &str, args: &Args) -> Res {
