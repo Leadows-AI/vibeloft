@@ -104,6 +104,12 @@ fn remove_claude_session_markers() {
 fn main() {
     remove_claude_session_markers();
     tauri::Builder::default()
+        // Windows: keeps a touchpad pinch for the page, not for zooming the app (see the script).
+        .plugin(
+            tauri::plugin::Builder::<_, ()>::new("zoom-guard")
+                .js_init_script_on_all_frames(if cfg!(windows) { include_str!("zoom_guard.js") } else { "" })
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_updater::Builder::new().build())

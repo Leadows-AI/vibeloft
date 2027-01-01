@@ -87,8 +87,20 @@ export function Canvas() {
       e.preventDefault()
       setSpace(e.type === 'keydown')
     }
+    // Safari and the macOS app (WebKit) report a trackpad pinch as gesture events, not ctrl + wheel.
+    let scale = 1
+    const gesture = (e: Event) => {
+      e.preventDefault()
+      const g = e as Event & { scale: number; clientX: number; clientY: number }
+      if (e.type === 'gesturestart') scale = 1
+      // A touch pinch also sends these; the pointer handlers already zoom for it.
+      if (!pointers.current.size) zoomAt(g.scale / scale, g.clientX, g.clientY)
+      scale = g.scale
+    }
     const el = svg.current!
     el.addEventListener('wheel', wheel, { passive: false })
+    el.addEventListener('gesturestart', gesture)
+    el.addEventListener('gesturechange', gesture)
     addEventListener('keydown', key)
     addEventListener('keyup', key)
     // Switching away from the window drops space and any drag that lost its pointer.
@@ -97,7 +109,7 @@ export function Canvas() {
     // A release outside the drawing, before the drag took the pointer, still ends it.
     const release = () => setTimeout(() => { if (drag.current && !pointers.current.size) stop(false) })
     addEventListener('pointerup', release)
-    return () => { el.removeEventListener('wheel', wheel); removeEventListener('keydown', key); removeEventListener('keyup', key); removeEventListener('blur', away); removeEventListener('pointerup', release) }
+    return () => { el.removeEventListener('wheel', wheel); el.removeEventListener('gesturestart', gesture); el.removeEventListener('gesturechange', gesture); removeEventListener('keydown', key); removeEventListener('keyup', key); removeEventListener('blur', away); removeEventListener('pointerup', release) }
   }, [])
 
   const stop = (cancel: boolean) => {
