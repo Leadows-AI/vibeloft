@@ -3,7 +3,6 @@ import type { QuickPrompt, WorkItem } from '../../../../shared/types'
 import type { AppCtx } from '../../App'
 import { api, Field, Modal, uid } from '../../ui'
 import { DEFAULT_PROMPTS, workPrompt } from '../../workPrompts'
-import { MiloraMenu } from '../Milora'
 import { Icon } from '../../icons'
 import { Dropdown } from './Dropdown'
 import { TEAM_FILE, useTeam } from '../../team'
@@ -88,7 +87,6 @@ export function PromptBar(props: {
           </div>
         )}
       </Dropdown>
-      {project?.miloraProjectId && db.settings.miloraUrl && <MiloraMenu miloraProjectId={project.miloraProjectId} onSend={props.onSend} />}
       <div className="prompt-chips">
         {prompts.map((p) => (
           <button

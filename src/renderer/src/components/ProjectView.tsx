@@ -9,6 +9,7 @@ import type { AppCtx } from '../App'
 import { api, customerName, dueLabel, fmtDate, KindBadge, Modal, projectStats, relTime, useWide, chooseFolder } from '../ui'
 import { Board } from './Board'
 import { figmaLink, ProjectForm } from './ProjectForm'
+import { MiloraTasksCard } from './Milora'
 import { ProjectTimeline } from './Timeline'
 import { requestOpen, requestQuickOpen } from '../filesBridge'
 import { runningEntry, TimerButton } from '../time'
@@ -639,6 +640,8 @@ function Overview(props: {
             <div className="tile-label">Items done</div>
           </div>
         </section>
+
+        {p.miloraProjectId && db.settings.miloraUrl && <MiloraTasksCard ctx={props.ctx} miloraProjectId={p.miloraProjectId} ask={props.ask} />}
 
         {p.localPath && <ClaudeUsageCard projectId={p.id} />}
         {p.localPath && <ActivityCard projectId={p.id} onOpenGit={() => props.go('git')} />}

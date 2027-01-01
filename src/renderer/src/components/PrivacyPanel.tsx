@@ -49,9 +49,8 @@ export function PrivacyPanel(): ReactNode {
           <dd>Issue sync, the Team card, clone, push and pull go through the GitHub CLI, as the account you signed in with.</dd>
           <dt>Milora</dt>
           <dd>
-            Only when you connect it in Settings › Setup › Milora: Vibeloft calls your Milora server to check the token and list your projects. The token is kept
-            in the system keychain, not in Vibeloft’s data file, and only the Claude Code and Codex sessions Vibeloft starts in project terminals get it, so they
-            can read and update tasks as you.
+            Only when you connect it in Settings › Setup › Milora: Vibeloft calls your Milora server, as you, to list your projects and show a linked project’s
+            tasks and health, and to change a task when you do. The token is kept in the system keychain, not in Vibeloft’s data file.
           </dd>
           <dt>Update check</dt>
           <dd>Vibeloft asks GitHub whether a newer release of Vibeloft exists, and downloads updates from there. Turn automatic updates off in the Updates tab.</dd>

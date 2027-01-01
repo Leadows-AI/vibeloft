@@ -110,26 +110,10 @@ fn with_model(cmd: &str, settings: &Value) -> String {
     if cmd.contains(" --model") || cmd.contains(" -m ") || !safe {
         return cmd.into();
     }
-    with_options(cmd, &format!("{flag} {model}"))
-}
-
-/// Add options to an agent's command: after the program, or after Codex's
-/// "resume" (its options come after the subcommand).
-fn with_options(cmd: &str, opts: &str) -> String {
+    // After the program, or after Codex's "resume" (its options come after the subcommand).
     let at = cmd.find(' ').unwrap_or(cmd.len());
     let at = if cmd[at..].starts_with(" resume") { at + " resume".len() } else { at };
-    format!("{} {opts}{}", &cmd[..at], &cmd[at..])
-}
-
-/// `with_options` for options that may end in a list (Claude Code's --mcp-config
-/// takes every word after it up to the next option): those go in only where
-/// another option follows, so a prompt or subcommand is never taken as part of it.
-fn with_agent_options(cmd: &str, agent: Option<&str>, opts: &str) -> String {
-    let next_is_option = cmd[cmd.find(' ').unwrap_or(cmd.len())..].starts_with(" -");
-    if agent == Some(CLAUDE) && !next_is_option {
-        return cmd.into();
-    }
-    with_options(cmd, opts)
+    format!("{} {flag} {model}{}", &cmd[..at], &cmd[at..])
 }
 
 /// Decode what's complete; keep a character split across two reads for the next one.
@@ -184,10 +168,6 @@ pub fn create(project_id: &str, opts: Value) -> Res {
             command = Some(format!("claude --settings {}{}", quote(&settings), &rest[6..]));
         }
     }
-    // Agents get Milora's MCP server when it's connected (milora.rs).
-    if let (Some(c), Some(opts)) = (&command, crate::milora::agent_options(agent, quote)) {
-        command = Some(with_agent_options(c, agent, &opts));
-    }
 
     let dim = |k: &str, d: u16| opts[k].as_f64().map_or(d, |n| n as u16);
     let pair = native_pty_system()
@@ -202,12 +182,6 @@ pub fn create(project_id: &str, opts: Value) -> Res {
     // gh and git in the project's terminals (Claude Code's too) act as the project's GitHub account.
     for (k, v) in crate::ghaccount::project_env(project_id).unwrap_or_default() {
         cmd.env(k, v);
-    }
-    // The Milora token, for the MCP server an agent started here is given; plain shells don't get it.
-    if agent.is_some() {
-        for (k, v) in crate::milora::terminal_env() {
-            cmd.env(k, v);
-        }
     }
     let mut child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     drop(pair.slave);
@@ -619,19 +593,6 @@ mod tests {
         assert_eq!(task_command(CODEX, true, "", "/t/f.md"), "codex -s read-only -a never -- \"$(cat '/t/f.md')\"");
         assert_eq!(task_command(CODEX, false, "", "/t/f.md"), "codex -- \"$(cat '/t/f.md')\"");
         assert_eq!(run_at("/Users/a b/.local/bin/codex", " resume --last"), "'/Users/a b/.local/bin/codex' resume --last");
-    }
-    #[test]
-    fn agent_options_never_swallow_a_prompt() {
-        let mcp = "--mcp-config 'm.json'";
-        assert_eq!(with_agent_options("claude --settings 's.json' --resume x", Some(CLAUDE), mcp), "claude --mcp-config 'm.json' --settings 's.json' --resume x");
-        assert_eq!(with_agent_options("claude --settings 's.json' (Get-Content t.md)", Some(CLAUDE), mcp), "claude --mcp-config 'm.json' --settings 's.json' (Get-Content t.md)");
-        // No option after the program (no hook settings): left out rather than eating the prompt.
-        assert_eq!(with_agent_options("claude \"$(cat t.md)\"", Some(CLAUDE), mcp), "claude \"$(cat t.md)\"");
-        assert_eq!(with_agent_options("claude", Some(CLAUDE), mcp), "claude");
-        let codex = "-c a=b";
-        assert_eq!(with_agent_options("codex -- \"$(cat t.md)\"", Some(CODEX), codex), "codex -c a=b -- \"$(cat t.md)\"");
-        assert_eq!(with_agent_options("codex", Some(CODEX), codex), "codex -c a=b");
-        assert_eq!(with_agent_options("codex resume --last", Some(CODEX), codex), "codex resume -c a=b --last");
     }
     #[test]
     fn add_dirs_round_trip() {

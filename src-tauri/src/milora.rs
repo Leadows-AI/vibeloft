@@ -2,24 +2,20 @@
 // (<server>/api/mcp, signed in with a personal token from the person's Milora
 // account page).
 //
-// The server address is kept in settings (settings.miloraUrl). The token goes
-// into the OS keychain, never into studio.json, a config file or a command line.
-// Vibeloft doesn't sync anything: the coding agents it starts get Milora as an
-// MCP server (Claude Code with --mcp-config, Codex with -c) that reads the token
-// from MILORA_TOKEN, which only the terminals that start an agent have. Vibeloft itself
-// calls the server only to test the connection and to list projects for
-// Edit project.
+// The server address (and who the token signs in as) are kept in settings; the
+// token goes into the OS keychain, never into studio.json or a command line.
+// Vibeloft shows a linked project's Milora tasks and health, changes a task's
+// status, and picks a task up when you start it. Nothing is synced or stored:
+// each view asks the server. (Agents that should use Milora themselves can add
+// its MCP server to Claude Code or Codex directly.)
 use crate::{
-    agents::{CLAUDE, CODEX},
     store,
     util::{self, Args, Res},
 };
 use serde_json::{json, Value};
-use std::{fs, path::PathBuf};
 
 const KEYCHAIN_SERVICE: &str = "Vibeloft";
 const KEYCHAIN_USER: &str = "milora-token";
-const ENV_VAR: &str = "MILORA_TOKEN";
 
 pub fn handle(ch: &str, a: &Args) -> Option<Res> {
     Some(match ch {
@@ -27,6 +23,10 @@ pub fn handle(ch: &str, a: &Args) -> Option<Res> {
         "milora:connect" => connect(&a.s(0), &a.s(1)),
         "milora:disconnect" => disconnect(),
         "milora:projects" => projects(),
+        "milora:project" => call("get_project", json!({ "project_id": a.s(0) })).map(trim_project),
+        "milora:task" => call("get_task", json!({ "task_id": a.s(0) })),
+        "milora:setStatus" => call("set_task_status", json!({ "task_id": a.s(0), "status_id": a.s(1) })),
+        "milora:pickUp" => call("pick_up_task", json!({ "task_id": a.s(0) })),
         _ => return None,
     })
 }
@@ -137,8 +137,12 @@ fn connect(input: &str, token: &str) -> Res {
     let projects = tool(&url, token, "list_projects", json!({}))?;
     keychain()?.set_password(token).map_err(|e| format!("Couldn't save the token in the system keychain: {e}"))?;
     let server = url.trim_end_matches("/api/mcp").to_owned();
-    let db = store::mutate(|db| db["settings"]["miloraUrl"] = json!(server));
-    Ok(json!({ "db": db, "user": signed_in_as(&init), "projects": projects.as_array().map_or(0, Vec::len) }))
+    let user = signed_in_as(&init);
+    let db = store::mutate(|db| {
+        db["settings"]["miloraUrl"] = json!(server);
+        db["settings"]["miloraUser"] = json!(user);
+    });
+    Ok(json!({ "db": db, "user": user, "projects": projects.as_array().map_or(0, Vec::len) }))
 }
 
 fn disconnect() -> Res {
@@ -146,57 +150,36 @@ fn disconnect() -> Res {
         Ok(()) | Err(keyring::Error::NoEntry) => {}
         Err(e) => return Err(format!("Couldn't remove the token from the system keychain: {e}")),
     }
-    let _ = fs::remove_file(mcp_config_path());
     Ok(store::mutate(|db| {
         if let Some(s) = db["settings"].as_object_mut() {
             s.remove("miloraUrl");
+            s.remove("miloraUser");
         }
     }))
 }
 
-/// The Milora projects the person is on, for Edit project: id, name, customer.
-fn projects() -> Res {
+/// Call a tool as the connected person.
+fn call(name: &str, args: Value) -> Res {
     let (server, token) = connection().ok_or("Milora isn't connected. Connect it in Settings › Setup › Milora.")?;
-    let list = tool(&endpoint(&server)?, &token, "list_projects", json!({}))?;
+    tool(&endpoint(&server)?, &token, name, args)
+}
+
+/// The Milora projects the person is on, with their health: for Edit project and the dashboard.
+fn projects() -> Res {
+    let list = call("list_projects", json!({}))?;
     Ok(json!(list
         .as_array()
         .into_iter()
         .flatten()
-        .map(|p| json!({ "id": p["id"], "name": p["name"], "customer": p["customer"], "href": p["href"] }))
+        .map(|p| json!({ "id": p["id"], "name": p["name"], "customer": p["customer"], "href": p["href"], "health": p["health"], "why": p["why"], "openTasks": p["openTasks"], "targetDate": p["targetDate"] }))
         .collect::<Vec<_>>()))
 }
 
-/// MILORA_TOKEN for a terminal that starts an agent, so the agent can reach Milora.
-pub fn terminal_env() -> Vec<(String, String)> {
-    connection().map(|(_, t)| vec![(ENV_VAR.to_owned(), t)]).unwrap_or_default()
-}
-
-fn mcp_config_path() -> PathBuf {
-    store::user_data_dir().join("milora-mcp.json")
-}
-
-/// Claude Code's MCP config for Milora. It names the variable, never the token:
-/// Claude Code fills in ${MILORA_TOKEN} from the terminal's environment.
-fn mcp_config(url: &str) -> Value {
-    json!({ "mcpServers": { "milora": { "type": "http", "url": url, "headers": { "Authorization": format!("Bearer ${{{ENV_VAR}}}") } } } })
-}
-
-/// Options that give an agent Vibeloft starts the Milora MCP server, when Milora
-/// is connected. Each ends before another option, as Claude Code's --mcp-config
-/// takes every word after it that isn't one.
-pub fn agent_options(agent: Option<&str>, quote: fn(&str) -> String) -> Option<String> {
-    let (server, _) = connection()?;
-    let url = endpoint(&server).ok()?;
-    match agent? {
-        CLAUDE => {
-            let path = mcp_config_path();
-            fs::write(&path, mcp_config(&url).to_string()).ok()?;
-            Some(format!("--mcp-config {}", quote(&path.to_string_lossy())))
-        }
-        // Codex reads a -c value as TOML, or as plain text when it isn't (a URL isn't), so no quotes to survive the shell.
-        CODEX => Some(format!("-c mcp_servers.milora.url={url} -c mcp_servers.milora.bearer_token_env_var={ENV_VAR}")),
-        _ => None,
-    }
+/// What the Overview shows of a project: its health, statuses and tasks (people,
+/// externals and incidents left out).
+fn trim_project(p: Value) -> Value {
+    let keys = ["id", "name", "key", "health", "why", "targetDate", "href", "statuses", "tasks"];
+    json!(keys.iter().map(|k| (k.to_string(), p[*k].clone())).collect::<serde_json::Map<_, _>>())
 }
 
 #[cfg(test)]
@@ -237,9 +220,10 @@ mod tests {
     }
 
     #[test]
-    fn claude_config_names_the_variable_not_the_token() {
-        let c = mcp_config("https://pm.example.com/api/mcp");
-        assert_eq!(c["mcpServers"]["milora"]["headers"]["Authorization"], "Bearer ${MILORA_TOKEN}");
-        assert_eq!(c["mcpServers"]["milora"]["type"], "http");
+    fn project_keeps_what_the_overview_shows() {
+        let p = trim_project(json!({ "id": "p", "name": "N", "health": "risk", "tasks": [{ "ref": "A-1" }], "people": [{ "name": "x" }], "externals": [] }));
+        assert_eq!(p["tasks"][0]["ref"], "A-1");
+        assert_eq!(p["health"], "risk");
+        assert!(p.get("people").is_none());
     }
 }
