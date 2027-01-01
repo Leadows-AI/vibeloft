@@ -121,6 +121,17 @@ fn with_options(cmd: &str, opts: &str) -> String {
     format!("{} {opts}{}", &cmd[..at], &cmd[at..])
 }
 
+/// `with_options` for options that may end in a list (Claude Code's --mcp-config
+/// takes every word after it up to the next option): those go in only where
+/// another option follows, so a prompt or subcommand is never taken as part of it.
+fn with_agent_options(cmd: &str, agent: Option<&str>, opts: &str) -> String {
+    let next_is_option = cmd[cmd.find(' ').unwrap_or(cmd.len())..].starts_with(" -");
+    if agent == Some(CLAUDE) && !next_is_option {
+        return cmd.into();
+    }
+    with_options(cmd, opts)
+}
+
 /// Decode what's complete; keep a character split across two reads for the next one.
 fn take_utf8(pending: &mut Vec<u8>) -> String {
     match std::str::from_utf8(pending) {
@@ -163,19 +174,19 @@ pub fn create(project_id: &str, opts: Value) -> Res {
     // in a per-terminal settings file (see hooks.rs).
     let mut command = original.map(str::to_owned);
     let agent = original.and_then(agents::agent_of);
-    // Agents get Milora's MCP server when it's connected (milora.rs).
-    if let (Some(c), Some(opts)) = (&command, crate::milora::agent_options(agent, quote)) {
-        command = Some(with_options(c, &opts));
-    }
-    if let Some(c) = command.clone().filter(|_| agent == Some(CLAUDE)) {
+    if let Some(c) = original.filter(|_| agent == Some(CLAUDE)) {
         // Linked projects' folders go in the same settings file rather than as
         // --add-dir: with --add-dir, Claude Code asks about each folder at the
         // start of every session with "No, exit" as the default answer, so
         // pressing Enter quits Claude and your message lands in the shell.
-        let (rest, dirs) = take_add_dirs(&c);
+        let (rest, dirs) = take_add_dirs(c);
         if let Some(settings) = hooks::hook_settings_for(&id, &dirs, hooks::output_style(db["settings"]["learningMode"].as_str().unwrap_or_default())) {
             command = Some(format!("claude --settings {}{}", quote(&settings), &rest[6..]));
         }
+    }
+    // Agents get Milora's MCP server when it's connected (milora.rs).
+    if let (Some(c), Some(opts)) = (&command, crate::milora::agent_options(agent, quote)) {
+        command = Some(with_agent_options(c, agent, &opts));
     }
 
     let dim = |k: &str, d: u16| opts[k].as_f64().map_or(d, |n| n as u16);
@@ -608,6 +619,19 @@ mod tests {
         assert_eq!(task_command(CODEX, true, "", "/t/f.md"), "codex -s read-only -a never -- \"$(cat '/t/f.md')\"");
         assert_eq!(task_command(CODEX, false, "", "/t/f.md"), "codex -- \"$(cat '/t/f.md')\"");
         assert_eq!(run_at("/Users/a b/.local/bin/codex", " resume --last"), "'/Users/a b/.local/bin/codex' resume --last");
+    }
+    #[test]
+    fn agent_options_never_swallow_a_prompt() {
+        let mcp = "--mcp-config 'm.json'";
+        assert_eq!(with_agent_options("claude --settings 's.json' --resume x", Some(CLAUDE), mcp), "claude --mcp-config 'm.json' --settings 's.json' --resume x");
+        assert_eq!(with_agent_options("claude --settings 's.json' (Get-Content t.md)", Some(CLAUDE), mcp), "claude --mcp-config 'm.json' --settings 's.json' (Get-Content t.md)");
+        // No option after the program (no hook settings): left out rather than eating the prompt.
+        assert_eq!(with_agent_options("claude \"$(cat t.md)\"", Some(CLAUDE), mcp), "claude \"$(cat t.md)\"");
+        assert_eq!(with_agent_options("claude", Some(CLAUDE), mcp), "claude");
+        let codex = "-c a=b";
+        assert_eq!(with_agent_options("codex -- \"$(cat t.md)\"", Some(CODEX), codex), "codex -c a=b -- \"$(cat t.md)\"");
+        assert_eq!(with_agent_options("codex", Some(CODEX), codex), "codex -c a=b");
+        assert_eq!(with_agent_options("codex resume --last", Some(CODEX), codex), "codex resume -c a=b --last");
     }
     #[test]
     fn add_dirs_round_trip() {

@@ -64,6 +64,7 @@ export function MiloraCard({ ctx }: { ctx: AppCtx }): ReactNode {
             <Icon name="check" size={14} /> Connected to <code>{saved}</code>
             {result}
           </p>
+          <p className="muted small">Claude Code and Codex conversations you open from now on get Milora; ones already open don’t until you start them again.</p>
           <button className="btn" onClick={() => void disconnect()}>
             Disconnect
           </button>
@@ -113,14 +114,17 @@ export function MiloraProjectField(props: { ctx: AppCtx; value: string | null | 
             {p.customer ? ` (${p.customer})` : ''}
           </option>
         ))}
-        {props.value && (!list || missing) && <option value={props.value}>{list ? 'A project you’re not on' : 'Loading…'}</option>}
+        {props.value && (!list || missing) && (
+          <option value={props.value}>{!on ? 'Linked (connect Milora to see its name)' : list ? 'A project you’re not on' : error ? 'Linked' : 'Loading…'}</option>
+        )}
       </select>
       {error && <span className="small warn-text">{error}</span>}
     </Field>
   )
 }
 
-const NOT_CONNECTED = "If the Milora tools aren't available, say so and tell me to connect Milora in Vibeloft's Settings › Setup › Milora."
+const NOT_CONNECTED =
+  "If the Milora tools aren't available, say so and tell me: conversations opened before Milora was connected don't have it, so start or continue one in a new terminal tab; otherwise check Vibeloft's Settings › Setup › Milora."
 
 export const miloraPrompts = (projectId: string): { label: string; hint: string; text: string }[] => [
   {
