@@ -48,6 +48,7 @@ export function TeamSettingsCard(props: { ctx: AppCtx; projectId: string }): Rea
   const summary = team && [
     team.project?.kind && kindInfo(team.project.kind).label,
     team.project?.figmaUrl && 'Figma link',
+    team.project?.miloraProjectId && 'Milora project',
     team.links?.length && `${team.links.length} linked project${team.links.length === 1 ? '' : 's'}`,
     team.prompts?.length && `${team.prompts.length} team prompt${team.prompts.length === 1 ? '' : 's'}`
   ].filter(Boolean)
@@ -69,7 +70,7 @@ export function TeamSettingsCard(props: { ctx: AppCtx; projectId: string }): Rea
       ) : !team ? (
         <>
           <p className="muted small">
-            Share this project’s setup with your team: its type, Figma link, linked projects and team prompts go into <code>{TEAM_FILE}</code>. Commit it,
+            Share this project’s setup with your team: its type, Figma link, Milora project, linked projects and team prompts go into <code>{TEAM_FILE}</code>. Commit it,
             and teammates get them when they clone. Secrets never go in it.
           </p>
           <button className="btn small-btn" disabled={busy} onClick={() => void saveToRepo()}>

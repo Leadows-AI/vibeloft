@@ -110,10 +110,15 @@ fn with_model(cmd: &str, settings: &Value) -> String {
     if cmd.contains(" --model") || cmd.contains(" -m ") || !safe {
         return cmd.into();
     }
-    // After the program, or after Codex's "resume" (its options come after the subcommand).
+    with_options(cmd, &format!("{flag} {model}"))
+}
+
+/// Add options to an agent's command: after the program, or after Codex's
+/// "resume" (its options come after the subcommand).
+fn with_options(cmd: &str, opts: &str) -> String {
     let at = cmd.find(' ').unwrap_or(cmd.len());
     let at = if cmd[at..].starts_with(" resume") { at + " resume".len() } else { at };
-    format!("{} {flag} {model}{}", &cmd[..at], &cmd[at..])
+    format!("{} {opts}{}", &cmd[..at], &cmd[at..])
 }
 
 /// Decode what's complete; keep a character split across two reads for the next one.
@@ -158,12 +163,16 @@ pub fn create(project_id: &str, opts: Value) -> Res {
     // in a per-terminal settings file (see hooks.rs).
     let mut command = original.map(str::to_owned);
     let agent = original.and_then(agents::agent_of);
-    if let Some(c) = original.filter(|_| agent == Some(CLAUDE)) {
+    // Agents get Milora's MCP server when it's connected (milora.rs).
+    if let (Some(c), Some(opts)) = (&command, crate::milora::agent_options(agent, quote)) {
+        command = Some(with_options(c, &opts));
+    }
+    if let Some(c) = command.clone().filter(|_| agent == Some(CLAUDE)) {
         // Linked projects' folders go in the same settings file rather than as
         // --add-dir: with --add-dir, Claude Code asks about each folder at the
         // start of every session with "No, exit" as the default answer, so
         // pressing Enter quits Claude and your message lands in the shell.
-        let (rest, dirs) = take_add_dirs(c);
+        let (rest, dirs) = take_add_dirs(&c);
         if let Some(settings) = hooks::hook_settings_for(&id, &dirs, hooks::output_style(db["settings"]["learningMode"].as_str().unwrap_or_default())) {
             command = Some(format!("claude --settings {}{}", quote(&settings), &rest[6..]));
         }
@@ -182,6 +191,12 @@ pub fn create(project_id: &str, opts: Value) -> Res {
     // gh and git in the project's terminals (Claude Code's too) act as the project's GitHub account.
     for (k, v) in crate::ghaccount::project_env(project_id).unwrap_or_default() {
         cmd.env(k, v);
+    }
+    // The Milora token, for the MCP server an agent started here is given; plain shells don't get it.
+    if agent.is_some() {
+        for (k, v) in crate::milora::terminal_env() {
+            cmd.env(k, v);
+        }
     }
     let mut child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     drop(pair.slave);

@@ -43,7 +43,7 @@ Shortcuts are written with Ctrl; on a Mac, use ⌘.
 | Archive & delete | Archive a project to hide it and close its terminals (restore any time from the dashboard), or delete it, optionally moving its folder to the Recycle Bin / Trash |
 | Features & bugs | Kanban board (Backlog → Done), priorities, milestone links, drag and drop |
 | GitHub sync | Two-way with GitHub Issues: imports issues, creates issues for new items, syncs title, body, open/closed, assignees, board column and priority (as `status:…` and `priority:…` labels), so a team sharing the repo shares one board. Bugs use the `bug` label, features use `enhancement`. |
-| GitHub accounts | Sign in to several GitHub accounts (**Settings › Setup › GitHub › Add account**); one is the default. Pick another per project (**Edit project › GitHub account**) and its sync, team, clone, push, pull and terminals run as that account. Accounts live in the GitHub CLI (gh 2.40+); Vibeloft stores no tokens. For those projects, SSH remotes on github.com go over HTTPS, so one SSH key doesn't decide the account. |
+| GitHub accounts | Sign in to several GitHub accounts (**Settings › Setup › GitHub › Add account**); one is the default. Pick another per project (**Edit project › GitHub account**) and its sync, team, clone, push, pull and terminals run as that account. Accounts live in the GitHub CLI (gh 2.40+); Vibeloft stores no GitHub tokens. For those projects, SSH remotes on github.com go over HTTPS, so one SSH key doesn't decide the account. |
 | Deliveries | Promised dates per project and a cross-customer Deliveries view with overdue warnings. Milestones sync both ways with GitHub milestones, and issues are linked to them. |
 | Time | Start/stop timer (one at a time, shown in the sidebar, survives restarts), manual entries, totals for today/week/month, CSV export, optional hourly rate. |
 | Preview | Live preview of the running app (web, or Expo web) next to your work, with desktop/tablet/phone widths. Dev server addresses printed in terminals are picked up automatically. |
@@ -55,6 +55,7 @@ Shortcuts are written with Ctrl; on a Mac, use ⌘.
 | Environment | All `.env` files with values hidden until revealed, git-safety warnings, missing keys vs `.env.example`, and an inline editor. Values are never sent to Claude. |
 | Terminal | Real terminals in each project folder (PowerShell on Windows, your login shell on macOS). One click starts the full **Claude Code CLI** (or the **Codex CLI**, picked with the switch), or **↺ Continue** resumes the last conversation (`claude --continue` / `codex resume --last`). Shift+Enter adds a new line in Claude's prompt, Ctrl/⌘+V pastes text or a screenshot, file paths in the output open in the editor at the right line, and a pulsing dot (plus a desktop notification) tells you when Claude finishes or needs an answer while you're elsewhere. Several tabs per project, an npm-script runner, and terminals keep running while you switch projects. |
 | Terminal extras | **Undo what Claude did**: a checkpoint of your files is saved each time you send Claude Code a prompt (hidden git refs under `refs/vibeloft/`, never pushed; your branches are untouched, and Undo also puts back what was staged for the files it restores; ignored files like `.env` are never changed); one click puts the files back, byte for byte. A **Changed files** panel with diffs, a **"Claude changed N files"** bar after each turn (Review / Undo / Commit & Push), a **git bar** with one-click Commit & Push (Claude writes the message), **quick prompts** you can edit, a **bugs & features** picker, **History** to resume any past Claude Code conversation, **split view**, find (Ctrl+F), text size (Ctrl +/−), double-click to rename a tab, drag files in to insert their path, and a ▾ menu to start Claude Code or Codex with a chosen model and mode (Normal, Auto-accept edits or Plan for Claude; Normal, Auto-edit this folder or Read only for Codex). |
+| Milora | Connect a [Milora](#milora) project management server in **Settings › Setup › Milora** with its address and a personal token (made on your Milora account page, once an organisation admin allows MCP for you). Link a project to a Milora project under **Edit project**, and the Terminal tab's Prompts bar gets a **Milora** menu: **Pick up a task**, **Report back** (comment and move to review) and **My inbox**. Claude Code and Codex reach Milora through its MCP server; nothing changes there without your OK. |
 | Settings | Light/dark theme, interface and code fonts from Google Fonts (downloaded once, then embedded), Claude account and model, Codex model, GitHub accounts, and automatic updates (can be turned off). |
 
 ## Updates
@@ -64,6 +65,10 @@ The installed app reads the signed `latest.json` from the newest release (`https
 ## Safety
 
 Closing the app with unsaved editor changes or running terminals asks first (Save all / Don't save / Cancel).
+
+## Milora
+
+Vibeloft keeps the Milora token in the system keychain (Windows Credential Manager or the macOS Keychain), never in `studio.json`. The Claude Code and Codex sessions Vibeloft starts in project terminals get Milora's MCP server (`--mcp-config` / `-c mcp_servers.milora…`) and the token in the `MILORA_TOKEN` environment variable; your other Claude Code and Codex sessions are left alone. Only the Milora project's id is saved with a project (and in Team settings, if you share them).
 
 ## Data
 

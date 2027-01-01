@@ -77,6 +77,7 @@ export function teamFromProject(db: Database, p: Project, current: TeamSettings 
       kind: p.kind,
       ...(p.description ? { description: p.description } : {}),
       ...(p.figmaUrl ? { figmaUrl: p.figmaUrl } : {}),
+      ...(p.miloraProjectId ? { miloraProjectId: p.miloraProjectId } : {}),
       ...(p.techStack.length ? { techStack: p.techStack } : {})
     },
     ...(links.length ? { links } : {}),
@@ -96,6 +97,7 @@ export function teamDiffs(db: Database, p: Project, team: TeamSettings): TeamDif
   if (t.kind && t.kind !== p.kind) out.push({ label: 'Type', repo: t.kind, here: p.kind })
   if (t.description !== undefined && t.description !== p.description) out.push({ label: 'Description', repo: t.description || '(none)', here: p.description || '(none)' })
   if (t.figmaUrl !== undefined && (t.figmaUrl || null) !== (p.figmaUrl || null)) out.push({ label: 'Figma link', repo: t.figmaUrl || '(none)', here: p.figmaUrl || '(none)' })
+  if (t.miloraProjectId !== undefined && (t.miloraProjectId || null) !== (p.miloraProjectId || null)) out.push({ label: 'Milora project', repo: t.miloraProjectId || '(none)', here: p.miloraProjectId || '(none)' })
   if (t.techStack && !same(t.techStack, p.techStack)) out.push({ label: 'Stack', repo: t.techStack.join(', ') || '(none)', here: p.techStack.join(', ') || '(none)' })
   for (const l of team.links ?? []) {
     const provider = db.projects.find((x) => x.repo?.toLowerCase() === l.uses.toLowerCase())
@@ -113,6 +115,7 @@ export async function applyTeam(db: Database, p: Project, team: TeamSettings): P
     ...(t.kind ? { kind: t.kind } : {}),
     ...(t.description !== undefined ? { description: t.description } : {}),
     ...(t.figmaUrl !== undefined ? { figmaUrl: t.figmaUrl || null } : {}),
+    ...(t.miloraProjectId !== undefined ? { miloraProjectId: t.miloraProjectId || null } : {}),
     ...(t.techStack ? { techStack: t.techStack } : {})
   })
   const skipped: string[] = []

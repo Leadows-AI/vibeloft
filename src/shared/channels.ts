@@ -132,6 +132,10 @@ export const CALLS = {
   clipboardText: 'clip:text',
   clipboardHasImage: 'clip:hasImage',
 
+  miloraStatus: 'milora:status',
+  miloraConnect: 'milora:connect',
+  miloraDisconnect: 'milora:disconnect',
+  miloraProjects: 'milora:projects',
   pluginsList: 'plugins:list',
   pluginInstall: 'plugins:install',
   pluginUninstall: 'plugins:uninstall',
